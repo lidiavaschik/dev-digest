@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { ConfigTab } from "./_components/ConfigTab";
+import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -23,7 +24,11 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         {/* key={agent.id} IS the form reset: switching agents remounts the tab
             with fresh useState seeds. An Effect that re-set every field instead
             rendered once with the previous agent's values still on screen. */}
-        <ConfigTab key={agent.id} agent={agent} />
+        {tab === "skills" ? (
+          <SkillsTab key={agent.id} agent={agent} />
+        ) : (
+          <ConfigTab key={agent.id} agent={agent} />
+        )}
       </div>
     </div>
   );
