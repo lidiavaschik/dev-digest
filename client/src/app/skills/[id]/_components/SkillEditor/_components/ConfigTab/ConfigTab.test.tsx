@@ -47,11 +47,13 @@ describe("ConfigTab", () => {
     await waitFor(() => expect(callBodies(fetchSpy, "PUT", "/skills/sk1")).toEqual([{ enabled: false }]));
   });
 
-  it("delete confirms, DELETEs and returns to /skills", async () => {
+  it("delete asks in a dialog, then DELETEs and returns to /skills", async () => {
     const fetchSpy = mockFetch({ "DELETE /skills/sk1": () => new Response(null, { status: 204 }) });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     renderWithProviders(<ConfigTab skill={makeSkill()} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Delete skill “untested-branches”?");
+    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/skills"));
     expect(fetchSpy.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true);
   });

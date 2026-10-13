@@ -8,9 +8,7 @@ export function needsVetting(skill: Pick<Skill, "source" | "enabled">): boolean 
 }
 
 /** Rough client-side token estimate (≈4 chars/token) used while the body is unsaved. */
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
-}
+export { estimateTokens } from "@/components/skill-form";
 
 /** Normalise a raw ?tab= value to a known tab. */
 export function toSkillTab(raw: string | null | undefined): SkillTab {

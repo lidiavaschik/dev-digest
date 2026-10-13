@@ -21,7 +21,7 @@ afterEach(() => {
 describe("SkillsRail", () => {
   it("lists skills and filters by search (name + description)", async () => {
     mockFetch({ "GET /skills": () => SKILLS });
-    renderWithProviders(<SkillsRail tab="config" onCreate={vi.fn()} onImport={vi.fn()} />);
+    renderWithProviders(<SkillsRail onCreate={vi.fn()} onImport={vi.fn()} onPreview={vi.fn()} />);
     expect(await screen.findByText("api-contract")).toBeInTheDocument();
     expect(screen.getByText("untested-branches")).toBeInTheDocument();
 
@@ -33,11 +33,28 @@ describe("SkillsRail", () => {
     expect(screen.getByText(/No skills match/)).toBeInTheDocument();
   });
 
-  it("card click navigates keeping the current tab", async () => {
+  it("card click opens the side-panel preview instead of navigating", async () => {
     mockFetch({ "GET /skills": () => SKILLS });
-    renderWithProviders(<SkillsRail tab="versions" onCreate={vi.fn()} onImport={vi.fn()} />);
+    const onPreview = vi.fn();
+    renderWithProviders(<SkillsRail onCreate={vi.fn()} onImport={vi.fn()} onPreview={onPreview} />);
     fireEvent.click(await screen.findByText("api-contract"));
-    expect(push).toHaveBeenCalledWith("/skills/sk2?tab=versions");
+    expect(onPreview).toHaveBeenCalledWith("sk2");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("Delete asks in a dialog; Cancel keeps the skill, Confirm DELETEs it", async () => {
+    const fetchSpy = mockFetch({ "GET /skills": () => SKILLS, "DELETE /skills/sk2": () => new Response(null, { status: 204 }) });
+    renderWithProviders(<SkillsRail activeId="sk2" onCreate={vi.fn()} onImport={vi.fn()} onPreview={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete api-contract" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Delete skill “api-contract”?");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete api-contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(callBodies(fetchSpy, "DELETE", "/skills/sk2")).toHaveLength(1));
+    // Deleting the open skill leaves its page.
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/skills"));
   });
 
   it("toggle PUTs {enabled} and does not navigate", async () => {
@@ -45,7 +62,7 @@ describe("SkillsRail", () => {
       "GET /skills": () => SKILLS,
       "PUT /skills/sk1": () => makeSkill({ enabled: false }),
     });
-    renderWithProviders(<SkillsRail tab="config" onCreate={vi.fn()} onImport={vi.fn()} />);
+    renderWithProviders(<SkillsRail onCreate={vi.fn()} onImport={vi.fn()} onPreview={vi.fn()} />);
     await screen.findByText("untested-branches");
     fireEvent.click(screen.getAllByRole("switch")[0]!);
     await waitFor(() => expect(callBodies(fetchSpy, "PUT", "/skills/sk1")).toEqual([{ enabled: false }]));
@@ -54,7 +71,7 @@ describe("SkillsRail", () => {
 
   it("Add Skill menu lists the three import modes, a divider, then Create — in that order", async () => {
     mockFetch({ "GET /skills": () => [] });
-    renderWithProviders(<SkillsRail onCreate={vi.fn()} onImport={vi.fn()} />);
+    renderWithProviders(<SkillsRail onCreate={vi.fn()} onImport={vi.fn()} onPreview={vi.fn()} />);
     fireEvent.click(screen.getByText("Add Skill"));
     const labels = ["Import from file", "Import from URL", "Search community skills…", "Create from scratch"];
     const items = labels.map((name) => screen.getByRole("button", { name }));
@@ -74,7 +91,7 @@ describe("SkillsRail", () => {
     mockFetch({ "GET /skills": () => [] });
     const onCreate = vi.fn();
     const onImport = vi.fn();
-    renderWithProviders(<SkillsRail onCreate={onCreate} onImport={onImport} />);
+    renderWithProviders(<SkillsRail onCreate={onCreate} onImport={onImport} onPreview={vi.fn()} />);
     fireEvent.click(screen.getByText("Add Skill"));
     fireEvent.click(screen.getByText(label));
     expect(onImport).toHaveBeenCalledWith(mode);
@@ -85,7 +102,7 @@ describe("SkillsRail", () => {
     mockFetch({ "GET /skills": () => [] });
     const onCreate = vi.fn();
     const onImport = vi.fn();
-    renderWithProviders(<SkillsRail onCreate={onCreate} onImport={onImport} />);
+    renderWithProviders(<SkillsRail onCreate={onCreate} onImport={onImport} onPreview={vi.fn()} />);
     fireEvent.click(screen.getByText("Add Skill"));
     fireEvent.click(screen.getByText("Create from scratch"));
     expect(onCreate).toHaveBeenCalled();

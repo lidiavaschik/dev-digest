@@ -10,9 +10,8 @@ import { Badge, Button, FormField, TextInput, Toggle } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
 import { useDeleteSkill, useUpdateSkill } from "../../../../../../../lib/hooks/skills";
 import { useToast } from "../../../../../../../lib/toast";
-import { estimateTokens } from "../../../../../helpers";
-import { SkillMetaFields } from "../../../../../_components/SkillMetaFields";
-import { BodyEditor } from "./_components/BodyEditor";
+import { BodyEditor, SkillMetaFields, estimateTokens } from "@/components/skill-form";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { buildPatch, formFromSkill, isDirty, type SkillForm } from "./helpers";
 import { s } from "./styles";
 
@@ -44,15 +43,15 @@ export function ConfigTab({ skill }: { skill: Skill }) {
       { onSuccess: () => toast.success(enabled ? t("config.enabledOn") : t("config.enabledOff")) },
     );
 
-  const remove = () => {
-    if (!window.confirm(t("config.deleteConfirm", { name: skill.name }))) return;
+  const [confirming, setConfirming] = React.useState(false);
+  const remove = () =>
     del.mutate(skill.id, {
       onSuccess: () => {
+        setConfirming(false);
         toast.success(t("config.deletedToast"));
         router.push("/skills");
       },
     });
-  };
 
   return (
     <div style={s.wrap}>
@@ -106,10 +105,21 @@ export function ConfigTab({ skill }: { skill: Skill }) {
           <div style={s.dangerTitle}>{t("config.dangerTitle")}</div>
           <div style={s.dangerBody}>{t("config.dangerBody")}</div>
         </div>
-        <Button kind="danger" icon="Trash" onClick={remove} disabled={del.isPending}>
+        <Button kind="danger" icon="Trash" onClick={() => setConfirming(true)} disabled={del.isPending}>
           {t("config.delete")}
         </Button>
       </section>
+      {confirming && (
+        <ConfirmDialog
+          title={t("deleteDialog.title")}
+          message={t("deleteDialog.message", { name: skill.name, count: skill.agent_count ?? 0 })}
+          confirmLabel={t("deleteDialog.confirm")}
+          cancelLabel={t("deleteDialog.cancel")}
+          pending={del.isPending}
+          onConfirm={remove}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }

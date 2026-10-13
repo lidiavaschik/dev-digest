@@ -9,7 +9,7 @@ import { Button, FormField, Modal, Textarea } from "@devdigest/ui";
 import { useCreateSkill } from "../../../../lib/hooks/skills";
 import { ApiError } from "../../../../lib/api";
 import { skillHref } from "../../helpers";
-import { SkillMetaFields, type SkillMeta } from "../SkillMetaFields";
+import { SkillMetaFields, type SkillMeta } from "@/components/skill-form";
 import { BODY_ROWS, DEFAULT_TYPE, MODAL_WIDTH } from "./constants";
 import { s } from "./styles";
 

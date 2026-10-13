@@ -31,6 +31,13 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
 
+### 2026-10-13 — LLM wall-clock: OpenRouter ignores `timeoutMs`; reasoning models eat `max_tokens`
+- What: a conventions call ran 126s (2 attempts) against a 120s job timeout. `OpenRouterProvider.completeStructured` never reads `req.timeoutMs` (SDK client default 90s + 2 SDK retries, plus its own repair loop), and deepseek-v4-flash spent ~7.4k completion tokens (thinking) on 8 items, so `max_tokens: 4000` truncated the JSON → repair attempt.
+- Why: reasoning tokens count as completion tokens; a truncated structured reply is a schema failure, which triggers a full re-prompt.
+- Rule: enforce your own deadline (Promise.race) below the job timeout, size `max_tokens` for reasoning (≥3× the visible output), and register long jobs with `jobs.register(kind, fn, { timeoutMs })`.
+- Evidence: src/llm/openrouter.ts completeStructured · server/src/modules/conventions/constants.ts SCAN_DEADLINE_MS
+- Also in: server/INSIGHTS.md
+
 ## Recurring Errors & Fixes
 <!-- Exact error text → cause → fix -->
 

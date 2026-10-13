@@ -6,6 +6,13 @@ Files here are **not** seeded. They exist to demo the Skills page's
 - `response-shape-compat/` — a skill folder in the common `SKILL.md` layout
   (frontmatter `name` / `description` / `type` + markdown body).
 - `response-shape-compat.zip` — the same folder zipped, ready to upload.
+- `deprecation-policy/` + `deprecation-policy.zip` — the fourth API-contract skill
+  (deprecate before you remove: Deprecation/Sunset headers, `@deprecated`, changelog).
+
+Together with the two seeded skills (`route-signature-breaking-change`,
+`semver-discipline`) these make the **API Contract Reviewer**'s four skills:
+breaking change · response schema · semver discipline · deprecation policy —
+each with a directive description and ❌ bad / ✅ good examples.
 
 ## What the demo shows
 1. Skills → Add Skill → Import from file → pick `response-shape-compat.zip`.
@@ -17,9 +24,12 @@ Files here are **not** seeded. They exist to demo the Skills page's
    third-party instructions inside your agent's prompt, so read it first.
 4. Link it to **API Contract Reviewer** (Agents → Skills tab), enable it, and
    re-run the review on a PR that changes a response shape.
+5. Repeat with `deprecation-policy.zip`.
 
 Rebuild the zip after editing the folder:
 
 ```sh
-cd docs/skills && rm -f response-shape-compat.zip && zip -r response-shape-compat.zip response-shape-compat
+cd docs/skills && rm -f response-shape-compat.zip deprecation-policy.zip \
+  && zip -r response-shape-compat.zip response-shape-compat \
+  && zip -r deprecation-policy.zip deprecation-policy
 ```

@@ -1,12 +1,13 @@
 /* SkillMetaFields — the Name / Description (+directive hint) / Type trio shared by
-   the Config tab, the Create modal and the Import drawer. Controlled. */
+   the Config tab, the Create modal, the Import drawer and the Conventions
+   Create-skill modal. Controlled. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
 import { FormField, SelectInput, TextInput } from "@devdigest/ui";
 import type { SkillType } from "@devdigest/shared";
-import { SKILL_TYPES } from "../../constants";
+import { SKILL_TYPES } from "../constants";
 import { s } from "./styles";
 
 export interface SkillMeta {

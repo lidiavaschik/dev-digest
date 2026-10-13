@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { AgentSkill, Skill } from "@devdigest/shared";
-import { buildRows, countEnabled, filterRows, moveItem, seedKey, toItems } from "./helpers";
+import { buildRows, countEnabled, enabledNeighbour, filterRows, moveItem, seedKey, toItems } from "./helpers";
 
 const skill = (id: string, name: string, extra: Partial<Skill> = {}): Skill => ({
   id,
@@ -60,5 +60,22 @@ describe("SkillsTab helpers", () => {
     expect(seedKey([link(A, 1), link(B, 0)], [A, B])).not.toBe(base);
     expect(seedKey([link(A, 0, false), link(B, 1)], [A, B])).not.toBe(base);
     expect(seedKey([link(A, 0), link(B, 1)], [{ ...A, enabled: false }, B])).not.toBe(base);
+  });
+});
+
+describe("enabledNeighbour", () => {
+  const sk = (id: string) => ({ id }) as unknown as Skill;
+  const rows = [
+    { skill: sk("a"), enabled: true },
+    { skill: sk("b"), enabled: false },
+    { skill: sk("c"), enabled: true },
+  ];
+  it("skips disabled rows in both directions", () => {
+    expect(enabledNeighbour(rows, 0, 1)).toBe(2);
+    expect(enabledNeighbour(rows, 2, -1)).toBe(0);
+  });
+  it("returns -1 at the edges", () => {
+    expect(enabledNeighbour(rows, 2, 1)).toBe(-1);
+    expect(enabledNeighbour(rows, 0, -1)).toBe(-1);
   });
 });

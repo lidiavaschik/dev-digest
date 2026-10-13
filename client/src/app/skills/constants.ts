@@ -3,7 +3,7 @@ import type { IconName } from "@devdigest/ui";
 import type { SkillSource, SkillType } from "@devdigest/shared";
 
 /** Selectable skill types, in display order. */
-export const SKILL_TYPES: readonly SkillType[] = ["rubric", "convention", "security", "custom"];
+export { SKILL_TYPES } from "@/components/skill-form";
 
 /** Type → accent colour + tile icon (shared with the agent editor's Skills tab). */
 export { TYPE_META } from "@/lib/skill-type-meta";

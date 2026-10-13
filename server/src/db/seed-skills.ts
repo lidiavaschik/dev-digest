@@ -231,13 +231,82 @@ behave differently is a breaking change.
 - **SUGGESTION** — non-breaking but risky (e.g. new optional field whose
   default changes behaviour).
 
-## Example
+## Examples
+
+❌ **Bad** — the old path silently disappears:
 \`\`\`diff
-- app.get('/orders/:id', …)
-+ app.get('/orders/:orderId/details', …)
+- app.get('/orders/:id', getOrder)
++ app.get('/orders/:orderId/details', getOrder)
 \`\`\`
 → CRITICAL: "GET /orders/:id removed; existing clients will get 404. Keep the old
-path as an alias or version the API."`,
+path as an alias or version the API."
+
+✅ **Good** — new shape added, old path kept as an alias until clients move:
+\`\`\`diff
++ app.get('/v2/orders/:orderId/details', getOrderDetails)
+  app.get('/orders/:id', getOrder) // deprecated, see deprecation-policy
+\`\`\`
+→ No finding (at most a SUGGESTION to announce the deprecation).
+
+❌ **Bad** — optional input made required:
+\`\`\`diff
+- body: z.object({ email: z.string(), name: z.string().optional() })
++ body: z.object({ email: z.string(), name: z.string() })
+\`\`\`
+→ CRITICAL: "\`name\` is now required on POST /users; old clients that omit it get 422."
+
+✅ **Good** — the new input is optional with a default:
+\`\`\`diff
++ body: z.object({ email: z.string(), locale: z.string().default('en') })
+\`\`\``,
+};
+
+export const SEMVER_DISCIPLINE_SKILL: SeedSkill = {
+  name: 'semver-discipline',
+  type: 'rubric',
+  description:
+    'Use when a PR changes a public contract (HTTP route or response, exported function/type of a package) ' +
+    'or touches a version field / CHANGELOG; flag version bumps that do not match the change — a breaking ' +
+    'change shipped as a minor/patch, or a version bump with no changelog entry.',
+  body: `# Semver Discipline
+
+The version number is a promise to consumers: MAJOR = something that worked
+before may break, MINOR = new, backward-compatible capability, PATCH = a
+backward-compatible fix. A wrong bump breaks consumers who pin \`^x.y\`.
+
+## Classify the change first
+- **MAJOR** — anything flagged by route-signature-breaking-change or
+  response-shape-compat; a removed/renamed export; a narrowed type; a changed
+  default that alters behaviour.
+- **MINOR** — a new route, field, optional parameter or export.
+- **PATCH** — a bug fix or internal refactor with an identical contract.
+
+## Flag
+- **CRITICAL** — a breaking change with a MINOR or PATCH bump (or no bump on a
+  published package / versioned API).
+- **WARNING** — a version bump without a CHANGELOG / release-notes entry that
+  names the change; a MAJOR bump with no migration note.
+- **SUGGESTION** — a MAJOR bump for a change that is actually additive.
+
+## Examples
+
+❌ **Bad** — a removed export shipped as a patch:
+\`\`\`diff
+- "version": "2.4.1"
++ "version": "2.4.2"
+- export function parseOrder(raw: string): Order
++ export function parseOrderV2(raw: string): Order
+\`\`\`
+→ CRITICAL: "\`parseOrder\` was removed — a breaking change released as a patch.
+Bump to 3.0.0 and add a migration note, or keep \`parseOrder\` as a deprecated alias."
+
+✅ **Good** — an additive export with a minor bump and a changelog line:
+\`\`\`diff
+- "version": "2.4.1"
++ "version": "2.5.0"
++ export function parseOrderV2(raw: string): Order
++ ## 2.5.0 — Added \`parseOrderV2\` (\`parseOrder\` unchanged)
+\`\`\``,
 };
 
 /** Seeded skills in the order they are linked to the Test Quality Reviewer. */
@@ -249,4 +318,10 @@ export const TEST_QUALITY_SKILLS: SeedSkill[] = [
 ];
 
 /** Seeded skills linked to the API Contract Reviewer. */
-export const API_CONTRACT_SKILLS: SeedSkill[] = [ROUTE_SIGNATURE_BREAKING_CHANGE_SKILL];
+/**
+ * Seeded for the API Contract Reviewer. The other two contract skills —
+ * response-shape-compat and deprecation-policy — ship as importable archives in
+ * docs/skills/ so the L02 import flow has real material (an imported skill must
+ * be linked to this agent).
+ */
+export const API_CONTRACT_SKILLS: SeedSkill[] = [ROUTE_SIGNATURE_BREAKING_CHANGE_SKILL, SEMVER_DISCIPLINE_SKILL];

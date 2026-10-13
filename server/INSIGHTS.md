@@ -55,6 +55,13 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
 
+### 2026-10-13 — LLM wall-clock: OpenRouter ignores `timeoutMs`; reasoning models eat `max_tokens`
+- What: a conventions call ran 126s (2 attempts) against a 120s job timeout. `OpenRouterProvider.completeStructured` never reads `req.timeoutMs` (SDK client default 90s + 2 SDK retries, plus its own repair loop), and deepseek-v4-flash spent ~7.4k completion tokens (thinking) on 8 items, so `max_tokens: 4000` truncated the JSON → repair attempt.
+- Why: reasoning tokens count as completion tokens; a truncated structured reply is a schema failure, which triggers a full re-prompt.
+- Rule: enforce your own deadline (Promise.race) below the job timeout, size `max_tokens` for reasoning (≥3× the visible output), and register long jobs with `jobs.register(kind, fn, { timeoutMs })`.
+- Evidence: reviewer-core/src/llm/openrouter.ts completeStructured · src/modules/conventions/constants.ts SCAN_DEADLINE_MS
+- Also in: reviewer-core/INSIGHTS.md
+
 ### 2026-09-30 — SSRF-safe fetch needs `node:https` + a validating `lookup`, not global `fetch`
 - What: Node 22 global `fetch` (undici) has no hook to check the IP it actually connects to, so "resolve → check → fetch" leaves a DNS-rebinding gap; `https://localtest.me/…` (public name → 127.0.0.1) is the quick probe.
 - Why: the pre-check and the connect do separate DNS lookups; WHATWG `URL` also rewrites `0x7f.1`/`2130706433` → `127.0.0.1` and `[::ffff:127.0.0.1]` → `[::ffff:7f00:1]`, so check the parsed host, hex mapped form included.
@@ -94,6 +101,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 
 ## Recurring Errors & Fixes
 <!-- Exact error text → cause → fix -->
+
+### 2026-10-13 — API process dies after a background job finally fails
+- What: `curl localhost:3001` → connection refused right after a job hit "Operation timed out after 120000ms"; `tsx watch` was still alive with no child listening.
+- Why: `JobRunner.enqueue` returns `{ id, done }` and `done` REJECTS once retries are exhausted; no caller observes it, so Node treats it as an unhandled rejection and exits.
+- Rule: ALWAYS attach `job.done.catch(...)` (or await it) where you enqueue, and make the handler record failures in a domain row instead of throwing.
+- Evidence: src/platform/jobs.ts enqueue · src/modules/conventions/composition.ts jobs adapter
 
 ### 2026-09-30 — `insert or update on table "reviews" violates foreign key constraint`
 - What: integration fixtures that build reviews with `agentId: crypto.randomUUID()` / `runId: crypto.randomUUID()` now fail — `reviews.agent_id` and `reviews.run_id` became real FKs (0012).

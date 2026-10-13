@@ -232,15 +232,127 @@ export const ImportSkillFromUrlInput = z.object({
 export type ImportSkillFromUrlInput = z.infer<typeof ImportSkillFromUrlInput>;
 
 // ---- Conventions ----
+export const ConventionCategory = z.enum([
+  'naming',
+  'structure',
+  'errors',
+  'testing',
+  'imports',
+  'typing',
+  'api',
+  'general',
+]);
+export type ConventionCategory = z.infer<typeof ConventionCategory>;
+
+/** Triage state of a candidate. A re-scan replaces only `pending` rows. */
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
+/**
+ * A house rule proposed by the Conventions Extractor. `evidence_*` is verified
+ * in code against the repo (the snippet is sliced from the file, not taken from
+ * the model); a candidate without real evidence never reaches this shape.
+ */
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
   evidence_path: z.string(),
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
+  /** Legacy mirror of `status === 'accepted'`. */
   accepted: z.boolean(),
+  category: ConventionCategory,
+  rationale: z.string().nullable(),
+  evidence_line: z.number().int().nullable(),
+  status: ConventionStatus,
+  created_at: z.string(),
+  /**
+   * The skill this candidate is in, as it reads now (saved into it and not
+   * edited since); null otherwise. Lets the board tell "already in the skill"
+   * from "new since the last save".
+   */
+  skill: z.object({ id: z.string(), name: z.string(), version: z.number().int() }).nullable(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+/** Accept / reject / edit a candidate. */
+export const UpdateConventionInput = z
+  .object({
+    rule: z.string().trim().min(1).max(500).optional(),
+    rationale: z.string().trim().max(2000).nullable().optional(),
+    category: ConventionCategory.optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: 'Nothing to update',
+  });
+export type UpdateConventionInput = z.infer<typeof UpdateConventionInput>;
+
+export const ConventionScanStatus = z.enum(['queued', 'running', 'done', 'failed']);
+export type ConventionScanStatus = z.infer<typeof ConventionScanStatus>;
+
+/** One extraction run (a background job); the UI polls it while active. */
+export const ConventionScan = z.object({
+  id: z.string(),
+  status: ConventionScanStatus,
+  sampled_files: z.array(z.string()),
+  proposed: z.number().int(),
+  dropped_ungrounded: z.number().int(),
+  dropped_duplicate: z.number().int(),
+  model: z.string().nullable(),
+  cost_usd: z.number().nullable(),
+  error: z.string().nullable(),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
+});
+export type ConventionScan = z.infer<typeof ConventionScan>;
+
+/** Everything the Conventions page renders: candidates + the latest scan. */
+export const ConventionsBoard = z.object({
+  candidates: z.array(ConventionCandidate),
+  last_scan: ConventionScan.nullable(),
+});
+export type ConventionsBoard = z.infer<typeof ConventionsBoard>;
+
+/** Which candidates go into the skill; omitted → every accepted one. */
+export const ConventionSkillDraftInput = z.object({
+  candidate_ids: z.array(z.string().uuid()).max(200).optional(),
+});
+export type ConventionSkillDraftInput = z.infer<typeof ConventionSkillDraftInput>;
+
+/** A skill assembled from candidates. Persists nothing — the user edits it first. */
+export const ConventionSkillDraft = z.object({
+  name: z.string(),
+  description: z.string(),
+  type: SkillType,
+  body: z.string(),
+  candidate_ids: z.array(z.string()),
+  /** Set when a skill with this name exists: saving makes a new version of it. */
+  existing_skill_id: z.string().nullable(),
+  existing_version: z.number().int().nullable(),
+});
+export type ConventionSkillDraft = z.infer<typeof ConventionSkillDraft>;
+
+/** Save the (edited) draft as a skill and optionally link it to an agent. */
+export const SaveConventionSkillInput = z.object({
+  /** The candidates the body was built from; they get linked to the saved skill. */
+  candidate_ids: z.array(z.string().uuid()).max(200).default([]),
+  name: SkillName,
+  description: z.string().max(2000).default(''),
+  type: SkillType.default('convention'),
+  body: z.string().min(1).max(100_000),
+  enabled: z.boolean().default(true),
+  agent_id: z.string().uuid().nullable().default(null),
+  message: z.string().max(500).optional(),
+});
+export type SaveConventionSkillInput = z.infer<typeof SaveConventionSkillInput>;
+
+export const SaveConventionSkillResult = z.object({
+  skill: Skill,
+  created: z.boolean(),
+  linked_agent_id: z.string().nullable(),
+});
+export type SaveConventionSkillResult = z.infer<typeof SaveConventionSkillResult>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a

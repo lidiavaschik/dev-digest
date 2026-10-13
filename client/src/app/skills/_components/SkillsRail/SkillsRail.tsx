@@ -1,13 +1,16 @@
 /* SkillsRail — left rail of the Skills Lab: header + "Add Skill ▾", search, skill cards.
-   Toggling a card flips the skill's global `enabled` (no new version). */
+   Clicking a card opens its side-panel preview; toggling flips the skill's global
+   `enabled` (no new version); Delete asks for confirmation in a dialog. */
 "use client";
 
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, ErrorState, Icon, Skeleton } from "@devdigest/ui";
-import { useSkills, useUpdateSkill } from "../../../../lib/hooks/skills";
-import { skillHref } from "../../helpers";
+import type { Skill } from "@devdigest/shared";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useDeleteSkill, useSkills, useUpdateSkill } from "../../../../lib/hooks/skills";
+import { useToast } from "../../../../lib/toast";
 import { IMPORT_MODE_ICON, type ImportMode } from "../../constants";
 import { SkillCard } from "../SkillCard";
 import { filterSkills } from "./helpers";
@@ -15,20 +18,35 @@ import { s } from "./styles";
 
 export function SkillsRail({
   activeId,
-  tab,
   onCreate,
   onImport,
+  onPreview,
 }: {
   activeId?: string;
-  tab?: string;
   onCreate: () => void;
   onImport: (mode: ImportMode) => void;
+  onPreview: (id: string) => void;
 }) {
   const t = useTranslations("skills");
   const router = useRouter();
+  const toast = useToast();
   const { data: skills, isLoading, isError, refetch } = useSkills();
   const update = useUpdateSkill();
+  const del = useDeleteSkill();
   const [search, setSearch] = React.useState("");
+  const [deleting, setDeleting] = React.useState<Skill | null>(null);
+
+  const confirmDelete = () => {
+    if (!deleting) return;
+    const id = deleting.id;
+    del.mutate(id, {
+      onSuccess: () => {
+        setDeleting(null);
+        toast.success(t("config.deletedToast"));
+        if (id === activeId) router.push("/skills");
+      },
+    });
+  };
   const list = filterSkills(skills ?? [], search);
 
   return (
@@ -81,11 +99,23 @@ export function SkillsRail({
             key={sk.id}
             skill={sk}
             active={sk.id === activeId}
-            onClick={() => router.push(skillHref(sk.id, tab))}
+            onClick={() => onPreview(sk.id)}
             onToggle={(enabled) => update.mutate({ id: sk.id, patch: { enabled } })}
+            onDelete={() => setDeleting(sk)}
           />
         ))}
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title={t("deleteDialog.title")}
+          message={t("deleteDialog.message", { name: deleting.name, count: deleting.agent_count ?? 0 })}
+          confirmLabel={t("deleteDialog.confirm")}
+          cancelLabel={t("deleteDialog.cancel")}
+          pending={del.isPending}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
     </aside>
   );
 }
