@@ -13,7 +13,7 @@ import { useToast } from "../../../../lib/toast";
 import { ApiError } from "../../../../lib/api";
 import { skillHref } from "../../helpers";
 import { IMPORT_MODES, IMPORT_MODE_ICON, type ImportMode } from "../../constants";
-import type { SkillMeta } from "../SkillMetaFields";
+import type { SkillMeta } from "@/components/skill-form";
 import { FilePicker } from "./_components/FilePicker";
 import { UrlPicker } from "./_components/UrlPicker";
 import { CommunityBrowser } from "./_components/CommunityBrowser";

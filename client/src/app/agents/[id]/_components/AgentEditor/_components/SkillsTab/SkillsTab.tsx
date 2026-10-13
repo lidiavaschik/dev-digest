@@ -1,6 +1,7 @@
 /* SkillsTab — every workspace skill, checkbox = enabled for THIS agent, drag
-   (or Alt+↑/↓ on the handle) to reorder. Row order = order in the assembled
-   prompt. Each change is saved immediately (PUT /agents/:id/skills). */
+   (or Alt+↑/↓ on the handle) to reorder ENABLED skills — only they reach the
+   prompt. Row order = order in the assembled prompt. Each change is saved
+   immediately (PUT /agents/:id/skills). */
 "use client";
 
 import React from "react";
@@ -14,6 +15,7 @@ import { TYPE_META } from "../../../../../../../lib/skill-type-meta";
 import {
   buildRows,
   countEnabled,
+  enabledNeighbour,
   filterRows,
   moveItem,
   seedKey,
@@ -143,27 +145,32 @@ function SkillsEditor({
             const { skill } = row;
             const meta = TYPE_META[skill.type];
             const globallyOff = !skill.enabled;
-            const canDrag = !filtering;
+            const canDrag = !filtering && row.enabled;
             return (
               <li
                 key={skill.id}
                 data-testid="agent-skill-row"
                 draggable={canDrag}
                 onDragStart={(e) => {
+                  if (!canDrag) {
+                    e.preventDefault();
+                    return;
+                  }
                   setDragFrom(index);
                   e.dataTransfer.effectAllowed = "move";
                   // Firefox won't start a drag without data.
                   e.dataTransfer.setData("text/plain", skill.id);
                 }}
                 onDragOver={(e) => {
-                  if (dragFrom === null) return;
+                  // Only enabled rows are drop targets: unchecked skills keep their slot.
+                  if (dragFrom === null || !row.enabled) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "move";
                   if (dragOver !== index) setDragOver(index);
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragFrom !== null) move(dragFrom, index);
+                  if (dragFrom !== null && row.enabled) move(dragFrom, index);
                   endDrag();
                 }}
                 onDragEnd={endDrag}
@@ -180,15 +187,17 @@ function SkillsEditor({
                   style={s.handle(canDrag)}
                   disabled={!canDrag}
                   aria-label={t("skills.reorder", { name: skill.name })}
-                  title={canDrag ? t("skills.reorderHint") : t("skills.filterHint")}
+                  title={
+                    canDrag ? t("skills.reorderHint") : filtering ? t("skills.filterHint") : t("skills.enableToReorder")
+                  }
                   onKeyDown={(e) => {
                     if (!e.altKey) return;
                     if (e.key === "ArrowUp") {
                       e.preventDefault();
-                      move(index, index - 1);
+                      move(index, enabledNeighbour(rows, index, -1));
                     } else if (e.key === "ArrowDown") {
                       e.preventDefault();
-                      move(index, index + 1);
+                      move(index, enabledNeighbour(rows, index, 1));
                     }
                   }}
                 >

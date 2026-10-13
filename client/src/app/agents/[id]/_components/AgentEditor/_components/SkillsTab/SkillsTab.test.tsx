@@ -128,9 +128,11 @@ function dt() {
   };
 }
 
+function byName(n: string) {
+  return screen.getAllByTestId("agent-skill-row").find((r) => within(r).queryByText(n))!;
+}
+
 function drag(fromName: string, toName: string) {
-  const rows = screen.getAllByTestId("agent-skill-row");
-  const byName = (n: string) => rows.find((r) => within(r).queryByText(n))!;
   const dataTransfer = dt();
   fireEvent.dragStart(byName(fromName), { dataTransfer });
   fireEvent.dragOver(byName(toName), { dataTransfer });
@@ -176,21 +178,32 @@ describe("Agent SkillsTab", () => {
     expect(rowNames()[0]).toBe("untested-branches");
   });
 
-  it("drag and drop reorders and saves the new order", async () => {
+  it("drag and drop reorders enabled skills and saves the new order", async () => {
     renderTab();
     await screen.findByText("untested-branches");
-    drag("sql-injection", "untested-branches");
+    drag("api-contract", "untested-branches");
     await waitFor(() =>
       expect(putItems()).toEqual([
-        { skill_id: "s-free", enabled: false },
-        { skill_id: "s-a", enabled: true },
         { skill_id: "s-b", enabled: true },
+        { skill_id: "s-a", enabled: true },
         { skill_id: "s-c", enabled: false },
+        { skill_id: "s-free", enabled: false },
       ]),
     );
     await waitFor(() =>
-      expect(rowNames()).toEqual(["sql-injection", "untested-branches", "api-contract", "legacy-rule"]),
+      expect(rowNames()).toEqual(["api-contract", "untested-branches", "legacy-rule", "sql-injection"]),
     );
+  });
+
+  it("only enabled skills can be dragged or dropped onto", async () => {
+    renderTab();
+    await screen.findByText("untested-branches");
+    expect(byName("sql-injection")).toHaveAttribute("draggable", "false");
+    expect(byName("untested-branches")).toHaveAttribute("draggable", "true");
+    expect(screen.getByRole("button", { name: /Reorder sql-injection/ })).toBeDisabled();
+    drag("sql-injection", "untested-branches"); // disabled source
+    drag("untested-branches", "legacy-rule"); // disabled target
+    expect(putCount()).toBe(0);
   });
 
   it("dropping a row onto itself does not save", async () => {
@@ -207,6 +220,13 @@ describe("Agent SkillsTab", () => {
     fireEvent.keyDown(handle, { key: "ArrowDown", altKey: true });
     await waitFor(() => expect((putItems()[0] as { skill_id: string }).skill_id).toBe("s-b"));
     fireEvent.keyDown(handle, { key: "ArrowDown" }); // no Alt → ignored
+  });
+
+  it("Alt+↓ on the last enabled skill does not move it among disabled ones", async () => {
+    renderTab();
+    await screen.findByText("api-contract");
+    fireEvent.keyDown(screen.getByRole("button", { name: /Reorder api-contract/ }), { key: "ArrowDown", altKey: true });
+    expect(putCount()).toBe(0);
   });
 
   it("filter narrows the list and disables reordering", async () => {

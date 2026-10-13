@@ -48,6 +48,18 @@ export function toItems(rows: readonly SkillRow[]): SkillItem[] {
   return rows.map((r) => ({ skill_id: r.skill.id, enabled: r.enabled }));
 }
 
+/**
+ * Index of the nearest ENABLED row above (`dir = -1`) or below (`dir = 1`)
+ * `index`, or -1. Only enabled skills reach the prompt, so only they are
+ * reordered — keyboard moves skip over unchecked rows.
+ */
+export function enabledNeighbour(rows: readonly SkillRow[], index: number, dir: -1 | 1): number {
+  for (let i = index + dir; i >= 0 && i < rows.length; i += dir) {
+    if (rows[i]!.enabled) return i;
+  }
+  return -1;
+}
+
 /** How many rows are checked for this agent. */
 export function countEnabled(rows: readonly SkillRow[]): number {
   return rows.filter((r) => r.enabled).length;

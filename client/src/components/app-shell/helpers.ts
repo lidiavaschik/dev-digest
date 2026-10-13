@@ -22,6 +22,19 @@ export function isTextInput(el: EventTarget | null): boolean {
   );
 }
 
+/** Repo-scoped pages that survive a repo switch (same page, other repo). */
+const REPO_SCOPED_PAGES = ["conventions"] as const;
+
+/**
+ * Where to go after picking another repo: stay on a repo-scoped page if we are
+ * on one (`/repos/a/conventions` → `/repos/b/conventions`), else the PR list.
+ */
+export function repoSwitchHref(pathname: string, repoId: string): string {
+  const page = pathname.match(/^\/repos\/[^/]+\/([^/?#]+)/)?.[1];
+  const keep = REPO_SCOPED_PAGES.find((p) => p === page);
+  return `/repos/${repoId}/${keep ?? "pulls"}`;
+}
+
 /** Derive the active sidebar key from the current pathname. */
 export function activeKeyFor(pathname: string): string {
   if (pathname.startsWith("/settings")) return "settings";

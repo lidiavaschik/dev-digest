@@ -32,10 +32,26 @@ old and new shape field by field.
   versioned endpoint) or an internal-only endpoint.
 - **SUGGESTION** — additive change that deserves a changelog / contract note.
 
-## Example
+## Examples
+
+❌ **Bad** — a field replaced by another in a different unit:
 ```diff
 - return { id, total_cents: order.total }
 + return { id, total: order.total / 100 }
 ```
 → CRITICAL: "`total_cents` removed and replaced by `total` in a different unit;
 existing clients read `undefined`. Keep `total_cents` or version the endpoint."
+
+✅ **Good** — the new field is added next to the old one:
+```diff
+- return { id, total_cents: order.total }
++ return { id, total_cents: order.total, total: order.total / 100 } // total_cents deprecated
+```
+→ No finding (at most a SUGGESTION to document the deprecation).
+
+❌ **Bad** — an always-present field becomes nullable:
+```diff
+- customer: CustomerDto
++ customer: CustomerDto | null
+```
+→ CRITICAL: "`customer` can now be `null`; clients that read `order.customer.name` crash."

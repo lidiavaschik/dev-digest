@@ -31,4 +31,19 @@ describe("SkillCard", () => {
     fireEvent.click(screen.getByText("untested-branches"));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the current version and the agent count", () => {
+    renderWithProviders(<SkillCard skill={makeSkill({ version: 3, agent_count: 2 })} />);
+    expect(screen.getByText("v3")).toBeInTheDocument();
+    expect(screen.getByText(/2 agents/)).toBeInTheDocument();
+  });
+
+  it("Delete calls onDelete without opening the skill", () => {
+    const onClick = vi.fn();
+    const onDelete = vi.fn();
+    renderWithProviders(<SkillCard skill={makeSkill()} onClick={onClick} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete untested-branches" }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+  });
 });

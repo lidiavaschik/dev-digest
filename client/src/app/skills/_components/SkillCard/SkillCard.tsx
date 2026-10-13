@@ -1,10 +1,11 @@
 /* SkillCard — one skill in the Skills rail: type tile, mono name, enabled toggle,
-   one-line description, type/source chips (+ "needs vetting"), usage footer. */
+   delete, one-line description, type/source/version chips (+ "needs vetting"),
+   usage footer. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Icon, Toggle } from "@devdigest/ui";
+import { Badge, Icon, IconBtn, Toggle } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
 import { SOURCE_ICON, TYPE_META } from "../../constants";
 import { needsVetting } from "../../helpers";
@@ -16,11 +17,13 @@ export function SkillCard({
   active,
   onClick,
   onToggle,
+  onDelete,
 }: {
   skill: Skill;
   active?: boolean;
   onClick?: () => void;
   onToggle?: (enabled: boolean) => void;
+  onDelete?: () => void;
 }) {
   const t = useTranslations("skills");
   const meta = TYPE_META[skill.type];
@@ -47,6 +50,11 @@ export function SkillCard({
             <Toggle on={skill.enabled} onChange={onToggle} size={14} />
           </div>
         )}
+        {onDelete && (
+          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <IconBtn icon="Trash" size={24} danger label={t("card.delete", { name: skill.name })} onClick={onDelete} />
+          </div>
+        )}
       </div>
       {skill.description && <div style={s.description}>{skill.description}</div>}
       <div style={s.chips}>
@@ -56,6 +64,10 @@ export function SkillCard({
         <span style={s.source}>
           <SourceIcon size={12} />
           {t(`source.${skill.source}`)}
+        </span>
+        <span className="mono tnum" style={s.source}>
+          <Icon.GitCommit size={12} />
+          {t("card.version", { version: skill.version })}
         </span>
         {needsVetting(skill) && (
           <span title={t("card.vettingTitle")}>

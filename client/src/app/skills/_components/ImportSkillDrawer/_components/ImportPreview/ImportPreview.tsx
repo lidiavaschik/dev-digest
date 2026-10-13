@@ -7,7 +7,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Checkbox, Icon, Markdown } from "@devdigest/ui";
 import type { SkillImportPreview } from "@devdigest/shared";
-import { SkillMetaFields, type SkillMeta } from "../../../SkillMetaFields";
+import { SkillMetaFields, type SkillMeta } from "@/components/skill-form";
 import { isHttpUrl } from "../../helpers";
 import { s } from "./styles";
 

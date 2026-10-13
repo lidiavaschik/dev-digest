@@ -1,7 +1,20 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { screen, cleanup } from "@testing-library/react";
-import { renderWithProviders } from "../../../../../../../_testing/render";
+import React from "react";
+import { render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../../messages/en/skills.json";
 import { BodyEditor } from "./BodyEditor";
+
+function renderWithProviders(ui: React.ReactElement) {
+  const wrap = (node: React.ReactElement) => (
+    <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
+      {node}
+    </NextIntlClientProvider>
+  );
+  const utils = render(wrap(ui));
+  return { ...utils, rerender: (next: React.ReactElement) => utils.rerender(wrap(next)) };
+}
 
 afterEach(cleanup);
 
