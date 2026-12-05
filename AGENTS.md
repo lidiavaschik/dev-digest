@@ -56,6 +56,8 @@ Each package also has docs/ (notes), specs/ (feature specs), INSIGHTS.md (lesson
   Exceptions: .claude/skills/engineering-insights/, .claude/skills/frontend-architecture/,
   .claude/skills/onion-architecture/ and .claude/skills/pr-self-review/ are hand-authored for this
   repo (not in skills-lock.json) — edit freely.
+  .claude/skills/typescript-expert/ is vendored but locally patched (dead subagent hand-off removed) —
+  edit freely; after a skills CLI update, re-check that the patch survived.
 
 ## Read when
 - Architecture / end-to-end flow → README.md

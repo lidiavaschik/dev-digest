@@ -95,7 +95,7 @@ Apply a proposal only after the user explicitly approves it, and then append
 
 - Generalize one level: name the class of problem, not just the incident
   ("every `*.it.test.ts` needs Docker running", not "user.it.test.ts failed today"). The incident goes into Evidence.
-- `Rule:` starts with ALWAYS, NEVER or an imperative verb.
+- `Rule:` is a plain imperative: what to do next time, and when it applies.
 
 ```
 ### YYYY-MM-DD — short title
