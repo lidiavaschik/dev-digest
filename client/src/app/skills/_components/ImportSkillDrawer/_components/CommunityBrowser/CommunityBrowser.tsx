@@ -7,8 +7,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { ErrorState, Icon, SelectInput, Skeleton } from "@devdigest/ui";
 import type { CommunitySkill } from "@devdigest/shared";
-import { useCommunitySkills, useImportSkillFromUrl, useSkills } from "../../../../../../lib/hooks/skills";
-import { ApiError } from "../../../../../../lib/api";
+import { useCommunitySkills, useImportSkillFromUrl, useSkills } from "@/lib/hooks/skills";
+import { ApiError } from "@/lib/api";
 import type { OnPreview } from "../../types";
 import { CommunityCard } from "./_components/CommunityCard";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
@@ -48,6 +48,42 @@ export function CommunityBrowser({ onPreview }: { onPreview: OnPreview }) {
     }
   };
 
+  // One state at a time: loading → error → empty → list.
+  let results: React.ReactNode;
+  if (isLoading) {
+    results = (
+      <div style={s.list} aria-busy="true">
+        {Array.from({ length: SKELETON_COUNT }, (_, i) => (
+          <Skeleton key={i} height={96} />
+        ))}
+      </div>
+    );
+  } else if (isError) {
+    results = <ErrorState body={t("community.loadError")} onRetry={() => refetch()} />;
+  } else if (entries.length === 0) {
+    results = (
+      <div style={s.empty}>
+        <div style={s.emptyTitle}>{t("community.noMatchTitle")}</div>
+        <div style={s.emptyBody}>{t("community.noMatchBody")}</div>
+      </div>
+    );
+  } else {
+    results = (
+      <div style={s.list}>
+        {entries.map((entry) => (
+          <CommunityCard
+            key={entry.id}
+            entry={entry}
+            installed={installed.has(entry.name.toLowerCase())}
+            importing={importingId === entry.id}
+            disabled={importingId !== null}
+            onImport={() => onImport(entry)}
+          />
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div style={s.root}>
       <div role="note" style={s.note}>
@@ -81,33 +117,7 @@ export function CommunityBrowser({ onPreview }: { onPreview: OnPreview }) {
           {importError}
         </div>
       )}
-      {isLoading ? (
-        <div style={s.list} aria-busy="true">
-          {Array.from({ length: SKELETON_COUNT }, (_, i) => (
-            <Skeleton key={i} height={96} />
-          ))}
-        </div>
-      ) : isError ? (
-        <ErrorState body={t("community.loadError")} onRetry={() => refetch()} />
-      ) : entries.length === 0 ? (
-        <div style={s.empty}>
-          <div style={s.emptyTitle}>{t("community.noMatchTitle")}</div>
-          <div style={s.emptyBody}>{t("community.noMatchBody")}</div>
-        </div>
-      ) : (
-        <div style={s.list}>
-          {entries.map((entry) => (
-            <CommunityCard
-              key={entry.id}
-              entry={entry}
-              installed={installed.has(entry.name.toLowerCase())}
-              importing={importingId === entry.id}
-              disabled={importingId !== null}
-              onImport={() => onImport(entry)}
-            />
-          ))}
-        </div>
-      )}
+      {results}
     </div>
   );
 }

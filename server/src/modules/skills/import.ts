@@ -1,7 +1,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { posix } from 'node:path';
 import { SkillType, type SkillImportPreview } from '@devdigest/shared';
-import { AppError } from '../../platform/errors.js';
+import { SkillImportError } from '../../platform/errors.js';
 import {
   EXECUTABLE_EXTENSIONS,
   MAX_SKILL_BODY_CHARS,
@@ -23,8 +23,8 @@ import {
  *    in `ignored_files`. Size/entry limits are checked BEFORE inflating.
  */
 
-function invalid(message: string): AppError {
-  return new AppError('skill_import_invalid', message, 422);
+function invalid(message: string): SkillImportError {
+  return new SkillImportError(message);
 }
 
 const MD_EXTENSIONS = new Set(['.md', '.markdown']);

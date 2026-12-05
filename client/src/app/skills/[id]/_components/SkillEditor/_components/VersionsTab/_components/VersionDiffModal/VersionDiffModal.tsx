@@ -48,7 +48,7 @@ export function VersionDiffModal({
           </ul>
         )}
         {!bodyChanged && <div style={s.same}>{t("versions.noChanges")}</div>}
-        <pre className="mono" style={s.diff} aria-label="diff">
+        <pre className="mono" style={s.diff} aria-label={t("versions.diffBody")}>
           {lines.map((l, i) => (
             <div key={i} style={s.line(l.kind)} data-kind={l.kind}>
               <span style={s.prefix}>{DIFF_PREFIX[l.kind]}</span>

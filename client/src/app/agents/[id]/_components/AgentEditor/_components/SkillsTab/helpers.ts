@@ -85,3 +85,13 @@ export function seedKey(linked: readonly AgentSkill[], all: readonly Skill[]): s
     .map((r) => `${r.skill.id}:${r.enabled ? 1 : 0}:${r.skill.enabled ? 1 : 0}`)
     .join("|");
 }
+
+/** i18n key (agents namespace) for the drag handle's tooltip. */
+export function handleTitleKey(
+  canDrag: boolean,
+  filtering: boolean,
+): "skills.reorderHint" | "skills.filterHint" | "skills.enableToReorder" {
+  if (canDrag) return "skills.reorderHint";
+  if (filtering) return "skills.filterHint";
+  return "skills.enableToReorder";
+}

@@ -28,14 +28,28 @@ export function SkillMetaFields({
 }) {
   const t = useTranslations("skills");
   const typeOptions = SKILL_TYPES.map((v) => ({ value: v, label: t(`type.${v}`) }));
+  // Several forms can be mounted at once (modal over the Config tab) — ids must be unique.
+  const nameErrorId = React.useId();
   return (
     <>
-      <FormField label={t("form.name")} required hint={nameError ? <span role="alert" style={s.error}>{nameError}</span> : undefined}>
+      <FormField
+        label={t("form.name")}
+        required
+        hint={
+          nameError ? (
+            <span id={nameErrorId} role="alert" style={s.error}>
+              {nameError}
+            </span>
+          ) : undefined
+        }
+      >
         <TextInput
           value={value.name}
           onChange={(name) => onChange({ ...value, name })}
           placeholder={t("form.namePlaceholder")}
           aria-label={t("form.name")}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? nameErrorId : undefined}
           mono
         />
       </FormField>

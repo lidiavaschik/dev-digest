@@ -71,7 +71,7 @@ describe("ConventionCard", () => {
 
   it("only accepted candidates show the include-in-skill checkbox", () => {
     const onSelect = vi.fn();
-    setup({ candidate: makeCandidate({ status: "accepted" }), selectable: true, selected: true, onSelect });
+    setup({ candidate: makeCandidate({ status: "accepted" }), selection: { selected: true, onChange: onSelect } });
     const article = screen.getByRole("article");
     fireEvent.click(within(article).getByText("Include in skill"));
     expect(onSelect).toHaveBeenCalledWith(false);

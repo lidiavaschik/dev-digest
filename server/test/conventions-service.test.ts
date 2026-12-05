@@ -119,6 +119,10 @@ describe('ConventionsService', () => {
   let modelDelay: Promise<void> | null;
   let now: number;
   let service: ConventionsService;
+  /** Transaction log + the tx handle each write received (fake UnitOfWork). */
+  let txLog: string[];
+  let txSeen: unknown[];
+  const TX = { fake: 'tx' };
 
   beforeEach(() => {
     repo = new MemRepo();
@@ -132,19 +136,24 @@ describe('ConventionsService', () => {
     agents = new Set(['agent-1']);
     modelDelay = null;
     now = Date.now();
+    txLog = [];
+    txSeen = [];
     const skills: SkillWriter = {
       findByName: async () => existingSkill,
-      create: async (_ws, input) => {
+      create: async (_ws, input, tx) => {
         skillCalls.push(`create:${input.name}`);
+        txSeen.push(tx);
         return makeSkill({ name: input.name });
       },
-      update: async (_ws, id, patch) => {
+      update: async (_ws, id, patch, tx) => {
         skillCalls.push(`update:${id}:${patch.message}`);
+        txSeen.push(tx);
         return makeSkill({ id, version: 2 });
       },
       agentExists: async (_ws, id) => agents.has(id),
-      linkToAgent: async (_ws, agentId, skillId) => {
+      linkToAgent: async (_ws, agentId, skillId, tx) => {
         skillCalls.push(`link:${agentId}:${skillId}`);
+        txSeen.push(tx);
         return agents.has(agentId);
       },
     };
@@ -174,6 +183,19 @@ describe('ConventionsService', () => {
         },
       },
       skills,
+      uow: {
+        run: async (fn) => {
+          txLog.push('begin');
+          try {
+            const res = await fn(TX);
+            txLog.push('commit');
+            return res;
+          } catch (err) {
+            txLog.push('rollback');
+            throw err;
+          }
+        },
+      },
       scanDeadlineMs: 50,
       now: () => now,
     });
@@ -292,6 +314,21 @@ describe('ConventionsService', () => {
     expect(skillCalls).toEqual(['create:repo-conventions', 'link:agent-1:sk-1']);
     // The candidates the body came from are remembered as being in that skill.
     expect(repo.links).toEqual([{ skillId: 'sk-1', ids: ['c1'] }]);
+  });
+
+  it('saveSkill writes the skill and the agent link in ONE transaction, rolled back as a whole', async () => {
+    await save();
+    expect(txLog).toEqual(['begin', 'commit']);
+    expect(txSeen).toEqual([TX, TX]);
+
+    // The agent vanishes between the existence check and the link → the
+    // already-written skill version is rolled back with it.
+    txLog = [];
+    agents.delete('agent-1');
+    const check = agents.has.bind(agents);
+    agents.has = (id: string) => (txLog.length === 0 ? true : check(id));
+    await expect(save()).rejects.toMatchObject({ statusCode: 404 });
+    expect(txLog).toEqual(['begin', 'rollback']);
   });
 
   it('saveSkill updates an existing skill with that name as a new version', async () => {

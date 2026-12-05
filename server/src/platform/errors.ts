@@ -28,6 +28,13 @@ export class ValidationError extends AppError {
   }
 }
 
+/** An uploaded / fetched skill file can't be imported (bad encoding, size, format). */
+export class SkillImportError extends AppError {
+  constructor(message: string, details?: unknown) {
+    super('skill_import_invalid', message, 422, details);
+  }
+}
+
 export class ExternalServiceError extends AppError {
   constructor(message: string, details?: unknown) {
     super('external_service_error', message, 502, details);

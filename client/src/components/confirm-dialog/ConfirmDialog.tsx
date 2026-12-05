@@ -1,10 +1,12 @@
 /* ConfirmDialog — a destructive-action confirmation in the kit Modal: title,
    message, Cancel / Confirm and the header ✕. Backdrop click, ✕, Cancel and
-   Escape all cancel. Labels come from the caller's i18n namespace. */
+   Escape all cancel. Focus starts on Cancel and is trapped in the dialog.
+   Labels come from the caller's i18n namespace. */
 "use client";
 
 import React from "react";
 import { Button, Modal } from "@devdigest/ui";
+import { useDialogFocus } from "./useDialogFocus";
 import { s } from "./styles";
 
 export interface ConfirmDialogProps {
@@ -29,6 +31,10 @@ export function ConfirmDialog({
   onCancel,
   pending = false,
 }: ConfirmDialogProps) {
+  const footerRef = React.useRef<HTMLDivElement>(null);
+  // Focus lands on Cancel (the safe choice), Tab stays inside, focus returns on close.
+  useDialogFocus(footerRef);
+
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCancel();
@@ -43,7 +49,7 @@ export function ConfirmDialog({
       title={title}
       onClose={onCancel}
       footer={
-        <div style={s.footer}>
+        <div ref={footerRef} style={s.footer}>
           <Button kind="ghost" onClick={onCancel}>
             {cancelLabel}
           </Button>

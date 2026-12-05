@@ -51,6 +51,9 @@ export const reviews = pgTable(
     // PR-list findings column both run it. See INSIGHTS.md 2026-09-22.
     prAgentIdx: index('reviews_pr_agent_idx').on(t.prId, t.agentId),
     wsIdx: index('reviews_ws_idx').on(t.workspaceId),
+    // FK with ON DELETE CASCADE: deleting an agent_run (and the run → review
+    // lookup on the timeline) must not seq-scan reviews.
+    runIdx: index('reviews_run_idx').on(t.runId),
   }),
 );
 

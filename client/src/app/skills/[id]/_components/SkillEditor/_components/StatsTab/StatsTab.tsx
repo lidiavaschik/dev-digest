@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, EmptyState, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { useSkillUsage } from "../../../../../../../lib/hooks/skills";
+import { useSkillUsage } from "@/lib/hooks/skills";
 import { NO_VALUE, PENDING_METRICS } from "./constants";
 import { s } from "./styles";
 

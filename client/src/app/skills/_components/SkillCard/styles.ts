@@ -20,6 +20,13 @@ export const s = {
     overflow: "hidden",
     textOverflow: "ellipsis",
     color: enabled ? "var(--text-primary)" : "var(--text-secondary)",
+    // It is the card's <button>: reset the native button chrome.
+    background: "none",
+    border: "none",
+    padding: 0,
+    textAlign: "left",
+    font: "inherit",
+    cursor: "pointer",
   }),
   description: {
     fontSize: 13,

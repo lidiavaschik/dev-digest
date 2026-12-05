@@ -26,10 +26,11 @@ export interface ConventionCardProps {
   candidate: ConventionCandidate;
   /** Deep link to the evidence on GitHub; plain text when null. */
   evidenceHref?: string | null;
-  /** Accepted candidates are selectable — the selection is what a skill is built from. */
-  selectable?: boolean;
-  selected?: boolean;
-  onSelect?: (selected: boolean) => void;
+  /**
+   * Set for accepted candidates only — the selection is what a skill is built
+   * from. null/absent = no include-in-skill checkbox.
+   */
+  selection?: { selected: boolean; onChange: (selected: boolean) => void } | null;
   onStatus: (status: ConventionStatus) => void;
   onSave: (patch: UpdateConventionInput) => void;
   onCopy?: (text: string) => void;
@@ -38,9 +39,7 @@ export interface ConventionCardProps {
 export function ConventionCard({
   candidate,
   evidenceHref = null,
-  selectable = false,
-  selected = false,
-  onSelect,
+  selection = null,
   onStatus,
   onSave,
   onCopy,
@@ -72,8 +71,8 @@ export function ConventionCard({
     <article style={s.card(candidate.status)} aria-label={candidate.rule}>
       <div style={s.main}>
         <div style={s.titleRow}>
-          {selectable && (
-            <Checkbox checked={selected} onChange={(v) => onSelect?.(v)} label={t("card.includeInSkill")} />
+          {selection && (
+            <Checkbox checked={selection.selected} onChange={selection.onChange} label={t("card.includeInSkill")} />
           )}
           <Badge mono>{t(`card.category.${candidate.category}`)}</Badge>
           {candidate.skill && (

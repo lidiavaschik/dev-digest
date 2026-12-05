@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { confidenceColor, countByStatus, defaultFilter, evidenceLabel, filterCandidates, selectedIds, upToDateSkill } from "./helpers";
+import { acceptedIds, confidenceColor, countByStatus, defaultFilter, evidenceLabel, filterCandidates, selectedIds, upToDateSkill } from "./helpers";
 import { makeCandidate } from "./_testing/render";
 
 const board = [
@@ -62,5 +62,16 @@ describe("conventions helpers", () => {
       expect(upToDateSkill([inSkill("a")], [])).toBeNull();
       expect(upToDateSkill([makeCandidate({ id: "a", status: "accepted" })], ["a"])).toBeNull();
     });
+  });
+});
+
+describe("acceptedIds", () => {
+  it("collects only accepted candidates", () => {
+    const ids = acceptedIds([
+      makeCandidate({ id: "a", status: "accepted" }),
+      makeCandidate({ id: "p", status: "pending" }),
+      makeCandidate({ id: "r", status: "rejected" }),
+    ]);
+    expect([...ids]).toEqual(["a"]);
   });
 });
