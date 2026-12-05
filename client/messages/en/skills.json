@@ -105,6 +105,7 @@
     "diffSubtitle": "Lines removed since v{version} are red, lines added are green.",
     "fieldChanged": "{field}: “{from}” → “{to}”",
     "noChanges": "Body is identical to the current version.",
+    "diffBody": "Body diff against the current version",
     "close": "Close"
   },
   "stats": {

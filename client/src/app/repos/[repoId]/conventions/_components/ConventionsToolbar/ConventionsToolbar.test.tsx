@@ -5,20 +5,27 @@ import { renderWithProviders } from "../../_testing/render";
 
 afterEach(cleanup);
 
-function setup(over: Partial<React.ComponentProps<typeof ConventionsToolbar>> = {}) {
-  const props = {
-    filter: "pending" as const,
-    counts: { pending: 2, accepted: 3, rejected: 1 },
-    onFilter: vi.fn(),
+type Props = React.ComponentProps<typeof ConventionsToolbar>;
+
+function setup(
+  over: { counts?: Props["filter"]["counts"] } & Partial<Props["selection"]> = {},
+) {
+  const { counts, ...selection } = over;
+  const filter = {
+    value: "pending" as const,
+    counts: counts ?? { pending: 2, accepted: 3, rejected: 1 },
+    onChange: vi.fn(),
+  };
+  const sel = {
     selected: 3,
     allSelected: true,
     onToggleAll: vi.fn(),
     onCreateSkill: vi.fn(),
     creating: false,
-    ...over,
+    ...selection,
   };
-  renderWithProviders(<ConventionsToolbar {...props} />);
-  return props;
+  renderWithProviders(<ConventionsToolbar filter={filter} selection={sel} />);
+  return { onFilter: filter.onChange, ...sel };
 }
 
 describe("ConventionsToolbar", () => {

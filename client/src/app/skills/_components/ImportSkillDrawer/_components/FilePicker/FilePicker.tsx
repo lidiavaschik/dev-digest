@@ -5,8 +5,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Icon } from "@devdigest/ui";
-import { useImportSkillPreview } from "../../../../../../lib/hooks/skills";
-import { ApiError } from "../../../../../../lib/api";
+import { useImportSkillPreview } from "@/lib/hooks/skills";
+import { ApiError } from "@/lib/api";
 import type { OnPreview } from "../../types";
 import { ACCEPT } from "./constants";
 import { fileToBase64 } from "./helpers";

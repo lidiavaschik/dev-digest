@@ -121,6 +121,31 @@ export class RepoIntelService implements RepoIntel {
     if (owner !== workspaceId) throw new NotFoundError('Repo not found');
   }
 
+  /**
+   * HTTP use case: index state of a repo the caller's workspace owns. The
+   * facade's tables are keyed by repo_id only, so tenancy is enforced here
+   * (foreign or unknown repo → 404), not left to the route.
+   */
+  async getIndexStateForWorkspace(workspaceId: string, repoId: string): Promise<IndexState> {
+    await this.assertRepoInWorkspace(repoId, workspaceId);
+    return this.getIndexState(repoId);
+  }
+
+  /**
+   * HTTP use case: queue a fetch + incremental reindex of a workspace-owned
+   * repo. Enqueue failure (no handler / DB hiccup) degrades to `null` so the UI
+   * can still poll index-state; the outcome lands in `repo_index_state`.
+   */
+  async requestResync(workspaceId: string, repoId: string): Promise<{ jobId: string | null }> {
+    await this.assertRepoInWorkspace(repoId, workspaceId);
+    try {
+      const job = await this.container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+      return { jobId: job.id };
+    } catch {
+      return { jobId: null };
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Indexing — T2.2 worker. The job handlers (registered via
   // registerIndexJobHandlers below) are the ASYNC entry; these methods are

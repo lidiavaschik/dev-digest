@@ -4,8 +4,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { ErrorState, Skeleton } from "@devdigest/ui";
-import { useSkill } from "../../../../../lib/hooks/skills";
-import { ApiError } from "../../../../../lib/api";
+import { useSkill } from "@/lib/hooks/skills";
+import { ApiError } from "@/lib/api";
 import type { SkillTab } from "../../../constants";
 import { SkillsLayout } from "../../../_components/SkillsLayout";
 import { SkillHeader } from "../SkillHeader";

@@ -1,6 +1,15 @@
 import { describe, it, expect } from "vitest";
 import type { AgentSkill, Skill } from "@devdigest/shared";
-import { buildRows, countEnabled, enabledNeighbour, filterRows, moveItem, seedKey, toItems } from "./helpers";
+import {
+  buildRows,
+  countEnabled,
+  enabledNeighbour,
+  filterRows,
+  handleTitleKey,
+  moveItem,
+  seedKey,
+  toItems,
+} from "./helpers";
 
 const skill = (id: string, name: string, extra: Partial<Skill> = {}): Skill => ({
   id,
@@ -77,5 +86,13 @@ describe("enabledNeighbour", () => {
   it("returns -1 at the edges", () => {
     expect(enabledNeighbour(rows, 2, 1)).toBe(-1);
     expect(enabledNeighbour(rows, 0, -1)).toBe(-1);
+  });
+});
+
+describe("handleTitleKey", () => {
+  it("explains why the handle is (not) draggable", () => {
+    expect(handleTitleKey(true, false)).toBe("skills.reorderHint");
+    expect(handleTitleKey(false, true)).toBe("skills.filterHint");
+    expect(handleTitleKey(false, false)).toBe("skills.enableToReorder");
   });
 });

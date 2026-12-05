@@ -50,4 +50,35 @@ describe("ConfirmDialog", () => {
     setup(true);
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
   });
+
+  it("focuses Cancel on open, keeps Tab inside the dialog and restores focus on close", () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const onCancel = vi.fn();
+    const { unmount } = render(
+      <ConfirmDialog
+        title="Delete skill"
+        message="m"
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(cancel).toHaveFocus();
+
+    confirm.focus();
+    fireEvent.keyDown(document, { key: "Tab" }); // last → wraps to first
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true }); // first → wraps to last
+    expect(confirm).toHaveFocus();
+
+    unmount();
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
 });

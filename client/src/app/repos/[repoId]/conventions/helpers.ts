@@ -35,6 +35,11 @@ export function defaultFilter(candidates: ConventionCandidate[]): ConventionFilt
 }
 
 /** Accepted ids minus the ones the user deselected — what the next skill is built from. */
+/** Ids of every accepted candidate (what "Deselect all" excludes). */
+export function acceptedIds(candidates: ConventionCandidate[]): Set<string> {
+  return new Set(candidates.filter((c) => c.status === "accepted").map((c) => c.id));
+}
+
 export function selectedIds(candidates: ConventionCandidate[], excluded: ReadonlySet<string>): string[] {
   return candidates.filter((c) => c.status === "accepted" && !excluded.has(c.id)).map((c) => c.id);
 }

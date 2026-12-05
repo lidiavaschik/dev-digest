@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api } from "@/lib/api";
 import type {
   CommunitySkill,
   ImportSkillFromUrlInput,
@@ -18,8 +18,6 @@ export const skillKeys = {
   all: ["skills"] as const,
   one: (id: string | null | undefined) => ["skill", id] as const,
   versions: (id: string | null | undefined) => ["skill-versions", id] as const,
-  version: (id: string | null | undefined, v: number | null | undefined) =>
-    ["skill-version", id, v] as const,
   usage: (id: string | null | undefined) => ["skill-usage", id] as const,
 };
 
@@ -90,14 +88,6 @@ export function useSkillVersions(id: string | null | undefined) {
     queryKey: skillKeys.versions(id),
     queryFn: () => api.get<SkillVersion[]>(`/skills/${id}/versions`),
     enabled: !!id,
-  });
-}
-
-export function useSkillVersion(id: string | null | undefined, version: number | null | undefined) {
-  return useQuery({
-    queryKey: skillKeys.version(id, version),
-    queryFn: () => api.get<SkillVersion>(`/skills/${id}/versions/${version}`),
-    enabled: !!id && version != null,
   });
 }
 

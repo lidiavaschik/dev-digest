@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Agent, AgentSkill, Skill } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/agents.json";
-import { ToastProvider } from "../../../../../../../lib/toast";
+import { ToastProvider } from "@/lib/toast";
 import { SkillsTab } from "./SkillsTab";
 
 const AGENT: Agent = {

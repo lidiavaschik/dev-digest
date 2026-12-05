@@ -37,7 +37,12 @@ export function buildConventionsService(container: Container): ConventionsServic
     tokenizer: container.tokenizer,
     fetcher: container.skillFetcher,
   });
-  const agentsService = new AgentsService(container);
+  // Narrow deps, never the whole Container (onion rule 5).
+  const agentsService = new AgentsService({
+    repo: container.agentsRepo,
+    llm: (provider) => container.llm(provider),
+  });
+  const agentsIn = (tx?: unknown) => (tx === undefined ? agentsService : agentsService.withTx(tx));
 
   const skills: SkillWriter = {
     async findByName(workspaceId, name) {
@@ -45,30 +50,28 @@ export function buildConventionsService(container: Container): ConventionsServic
       const hit = all.find((s) => s.name === name);
       return hit ? { id: hit.id, version: hit.version } : undefined;
     },
-    create: (workspaceId, input) =>
-      skillsService.create(workspaceId, {
-        ...input,
-        source: 'extracted',
-      }),
-    update: (workspaceId, id, patch) => skillsService.update(workspaceId, id, patch),
+    create: (workspaceId, input, tx) =>
+      skillsService.create(workspaceId, { ...input, source: 'extracted' }, { tx }),
+    update: (workspaceId, id, patch, tx) => skillsService.update(workspaceId, id, patch, { tx }),
     async agentExists(workspaceId, agentId) {
       return !!(await agentsService.get(workspaceId, agentId));
     },
-    async linkToAgent(workspaceId, agentId, skillId) {
-      const links = await agentsService.agentSkills(workspaceId, agentId);
+    async linkToAgent(workspaceId, agentId, skillId, tx) {
+      const agents = agentsIn(tx);
+      const links = await agents.agentSkills(workspaceId, agentId);
       if (!links) return false;
       const current = links.find((l) => l.id === skillId);
       if (current?.link_enabled) return true; // already linked and on — keep its order
       if (current) {
         // Linked but switched off for this agent: turn it on, keep everyone's order.
-        const res = await agentsService.replaceSkills(
+        const res = await agents.replaceSkills(
           workspaceId,
           agentId,
           links.map((l) => ({ skill_id: l.id, enabled: l.id === skillId ? true : l.link_enabled })),
         );
         return !!res;
       }
-      return !!(await agentsService.linkSkill(workspaceId, agentId, skillId));
+      return !!(await agents.linkSkill(workspaceId, agentId, skillId));
     },
   };
 
@@ -89,5 +92,6 @@ export function buildConventionsService(container: Container): ConventionsServic
       },
     },
     skills,
+    uow: container.conventionsRepo,
   });
 }

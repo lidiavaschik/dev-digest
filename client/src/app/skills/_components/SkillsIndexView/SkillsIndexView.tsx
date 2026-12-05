@@ -5,7 +5,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, EmptyState, Skeleton } from "@devdigest/ui";
-import { useSkills } from "../../../../lib/hooks/skills";
+import { useSkills } from "@/lib/hooks/skills";
 import { skillHref } from "../../helpers";
 import { IMPORT_MODE_ICON } from "../../constants";
 import { SkillsLayout } from "../SkillsLayout";

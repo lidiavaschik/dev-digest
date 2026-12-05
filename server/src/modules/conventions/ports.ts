@@ -15,6 +15,14 @@ import type {
 } from '@devdigest/shared';
 import type { Extraction } from './prompt.js';
 
+/** Opaque transaction handle — only the repositories know what it is. */
+export type Tx = unknown;
+
+/** Transaction boundary owned by the use case (onion rule 8). */
+export interface UnitOfWork {
+  run<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
 export interface ConventionRecord {
   id: string;
   workspaceId: string;
@@ -92,19 +100,26 @@ export interface ConventionsRepositoryPort {
    * After a save: `candidateIds` now point at `skillId`; any other candidate of
    * the repo that pointed at it (deselected, rejected) is unlinked.
    */
-  linkToSkill(workspaceId: string, repoId: string, skillId: string, candidateIds: string[]): Promise<void>;
+  linkToSkill(
+    workspaceId: string,
+    repoId: string,
+    skillId: string,
+    candidateIds: string[],
+    tx?: Tx,
+  ): Promise<void>;
   /** Atomically replace the repo's `pending` rows; accepted/rejected survive. */
   replacePending(
     workspaceId: string,
     repoId: string,
     scanId: string,
     rows: NewConvention[],
+    tx?: Tx,
   ): Promise<void>;
 
   createScan(workspaceId: string, repoId: string): Promise<ConventionScanRecord>;
   getScan(scanId: string): Promise<ConventionScanRecord | undefined>;
   latestScan(workspaceId: string, repoId: string): Promise<ConventionScanRecord | undefined>;
-  updateScan(scanId: string, patch: ScanResultPatch & { jobId?: string }): Promise<void>;
+  updateScan(scanId: string, patch: ScanResultPatch & { jobId?: string }, tx?: Tx): Promise<void>;
 }
 
 /** The repo row fields the extractor needs; workspace-scoped lookup. */
@@ -148,22 +163,27 @@ export interface SkillDraftTarget {
   version: number;
 }
 
-/** The slice of Skills Lab + Agents (L02) the extractor writes through. */
+/**
+ * The slice of Skills Lab + Agents (L02) the extractor writes through. Write
+ * methods take the caller's `tx` so a save commits or rolls back as a whole.
+ */
 export interface SkillWriter {
   findByName(workspaceId: string, name: string): Promise<SkillDraftTarget | undefined>;
   create(
     workspaceId: string,
     input: { name: string; description: string; type: SkillType; body: string; enabled: boolean; message?: string },
+    tx?: Tx,
   ): Promise<Skill>;
   update(
     workspaceId: string,
     id: string,
     patch: { name: string; description: string; type: SkillType; body: string; enabled: boolean; message?: string },
+    tx?: Tx,
   ): Promise<Skill>;
   agentExists(workspaceId: string, agentId: string): Promise<boolean>;
   /**
    * Additively link the skill to an agent (no-op when already linked). Returns
    * false when the agent is not in the workspace.
    */
-  linkToAgent(workspaceId: string, agentId: string, skillId: string): Promise<boolean>;
+  linkToAgent(workspaceId: string, agentId: string, skillId: string, tx?: Tx): Promise<boolean>;
 }

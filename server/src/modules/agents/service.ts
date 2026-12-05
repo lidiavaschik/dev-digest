@@ -1,4 +1,3 @@
-import type { Container } from '../../platform/container.js';
 import type {
   Agent,
   AgentSkill,
@@ -9,7 +8,7 @@ import type {
   Provider,
   ReviewStrategy,
 } from '@devdigest/shared';
-import { AgentsRepository } from './repository.js';
+import type { AgentsRepository } from './repository.js';
 import { toAgentDto, toAgentSkillDto, toAgentVersionDto } from './helpers.js';
 import { NotFoundError, ValidationError } from '../../platform/errors.js';
 
@@ -50,11 +49,27 @@ export interface UpdateAgentInput {
   enabled?: boolean;
 }
 
+/** Narrow ports AgentsService needs — never the whole Container (onion rule 5). */
+export interface AgentsServiceDeps {
+  repo: AgentsRepository;
+  /** Resolves an LLM provider; only `listModels` is used here. */
+  llm: (provider: Provider) => Promise<{ listModels(): Promise<ModelInfo[]> }>;
+}
+
 export class AgentsService {
   private repo: AgentsRepository;
 
-  constructor(private container: Container) {
-    this.repo = new AgentsRepository(container.db);
+  constructor(private deps: AgentsServiceDeps) {
+    this.repo = deps.repo;
+  }
+
+  /**
+   * The same service bound to a caller-owned transaction (opaque handle from a
+   * UnitOfWork), so another module's use case can include agent writes in its
+   * own boundary. Nested `transaction()` calls become savepoints.
+   */
+  withTx(tx: unknown): AgentsService {
+    return new AgentsService({ ...this.deps, repo: this.repo.withTx(tx) });
   }
 
   async list(workspaceId: string): Promise<Agent[]> {
@@ -235,7 +250,7 @@ export class AgentsService {
    */
   async listModels(provider: Provider): Promise<ModelInfo[]> {
     try {
-      const llm = await this.container.llm(provider);
+      const llm = await this.deps.llm(provider);
       return await llm.listModels();
     } catch {
       return [];

@@ -7,11 +7,9 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
+import { ErrorState, Skeleton } from "@devdigest/ui";
 import type { Agent, AgentSkill, Skill } from "@devdigest/shared";
-import { useAgentSkills, useSetAgentSkills } from "../../../../../../../lib/hooks/agents";
-import { useSkills } from "../../../../../../../lib/hooks/skills";
-import { TYPE_META } from "../../../../../../../lib/skill-type-meta";
+import { useAgentSkills, useSetAgentSkills, useSkills } from "@/lib/hooks";
 import {
   buildRows,
   countEnabled,
@@ -22,6 +20,8 @@ import {
   toItems,
   type SkillRow,
 } from "./helpers";
+import { SkillListItem, type RowDrag } from "./_components/SkillListItem";
+import { SkillsHeader } from "./_components/SkillsHeader";
 import { s } from "./styles";
 
 export function SkillsTab({ agent }: { agent: Agent }) {
@@ -48,7 +48,7 @@ export function SkillsTab({ agent }: { agent: Agent }) {
     return (
       <div style={s.wrap}>
         <Skeleton height={24} width={220} />
-        <div style={{ height: 16 }} />
+        <div style={s.spacer} />
         <Skeleton height={220} />
       </div>
     );
@@ -81,8 +81,8 @@ function SkillsEditor({
   onCommit: (rows: SkillRow[], onError: () => void) => void;
 }) {
   const t = useTranslations("agents");
-  const initial = React.useMemo(() => buildRows(linked, all), [linked, all]);
-  const [rows, setRows] = React.useState<SkillRow[]>(initial);
+  // Seeded once: the editor is keyed by the saved state, so it remounts instead of syncing.
+  const [rows, setRows] = React.useState<SkillRow[]>(() => buildRows(linked, all));
   const [query, setQuery] = React.useState("");
   const [dragFrom, setDragFrom] = React.useState<number | null>(null);
   const [dragOver, setDragOver] = React.useState<number | null>(null);
@@ -111,10 +111,24 @@ function SkillsEditor({
     setDragOver(null);
   };
 
+  const drag: RowDrag = {
+    from: dragFrom,
+    over: dragOver,
+    start: setDragFrom,
+    hover: (index) => {
+      if (dragOver !== index) setDragOver(index);
+    },
+    drop: (index) => {
+      if (dragFrom !== null) move(dragFrom, index);
+      endDrag();
+    },
+    end: endDrag,
+  };
+
   if (all.length === 0) {
     return (
       <div style={s.wrap}>
-        <Header t={t} enabled={0} total={0} saving={saving} query={query} onQuery={setQuery} />
+        <SkillsHeader enabled={0} total={0} saving={saving} query={query} onQuery={setQuery} />
         <div style={s.empty}>
           {t("skills.noWorkspaceSkills")}{" "}
           <Link href="/skills" style={s.link}>
@@ -127,8 +141,7 @@ function SkillsEditor({
 
   return (
     <div style={s.wrap}>
-      <Header
-        t={t}
+      <SkillsHeader
         enabled={countEnabled(rows)}
         total={rows.length}
         saving={saving}
@@ -141,135 +154,19 @@ function SkillsEditor({
         <div style={s.empty}>{t("skills.noMatch")}</div>
       ) : (
         <ol style={s.list} aria-label={t("skills.listLabel")}>
-          {visible.map(({ row, index }) => {
-            const { skill } = row;
-            const meta = TYPE_META[skill.type];
-            const globallyOff = !skill.enabled;
-            const canDrag = !filtering && row.enabled;
-            return (
-              <li
-                key={skill.id}
-                data-testid="agent-skill-row"
-                draggable={canDrag}
-                onDragStart={(e) => {
-                  if (!canDrag) {
-                    e.preventDefault();
-                    return;
-                  }
-                  setDragFrom(index);
-                  e.dataTransfer.effectAllowed = "move";
-                  // Firefox won't start a drag without data.
-                  e.dataTransfer.setData("text/plain", skill.id);
-                }}
-                onDragOver={(e) => {
-                  // Only enabled rows are drop targets: unchecked skills keep their slot.
-                  if (dragFrom === null || !row.enabled) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  if (dragOver !== index) setDragOver(index);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragFrom !== null && row.enabled) move(dragFrom, index);
-                  endDrag();
-                }}
-                onDragEnd={endDrag}
-                style={s.row({
-                  checked: row.enabled,
-                  dimmed: globallyOff,
-                  dragging: dragFrom === index,
-                  dropAbove: dragOver === index && dragFrom !== null && dragFrom > index,
-                  dropBelow: dragOver === index && dragFrom !== null && dragFrom < index,
-                })}
-              >
-                <button
-                  type="button"
-                  style={s.handle(canDrag)}
-                  disabled={!canDrag}
-                  aria-label={t("skills.reorder", { name: skill.name })}
-                  title={
-                    canDrag ? t("skills.reorderHint") : filtering ? t("skills.filterHint") : t("skills.enableToReorder")
-                  }
-                  onKeyDown={(e) => {
-                    if (!e.altKey) return;
-                    if (e.key === "ArrowUp") {
-                      e.preventDefault();
-                      move(index, enabledNeighbour(rows, index, -1));
-                    } else if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      move(index, enabledNeighbour(rows, index, 1));
-                    }
-                  }}
-                >
-                  <Icon.Menu size={15} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={row.enabled}
-                  aria-label={t("skills.enableFor", { name: skill.name })}
-                  onClick={() => toggle(index)}
-                  style={s.checkbox(row.enabled)}
-                >
-                  {row.enabled && <Icon.Check size={12} style={{ color: "#fff" }} />}
-                </button>
-                <span
-                  className="mono"
-                  style={s.name}
-                  title={skill.description || undefined}
-                  onClick={() => toggle(index)}
-                >
-                  {skill.name}
-                </span>
-                {globallyOff && (
-                  <span title={t("skills.disabledGloballyHint")}>
-                    <Badge color="var(--warn)" icon="AlertTriangle" style={{ fontSize: 11 }}>
-                      {t("skills.disabledGlobally")}
-                    </Badge>
-                  </span>
-                )}
-                <span style={s.type(meta.color, meta.bg)}>{skill.type}</span>
-              </li>
-            );
-          })}
+          {visible.map(({ row, index }) => (
+            <SkillListItem
+              key={row.skill.id}
+              row={row}
+              index={index}
+              filtering={filtering}
+              drag={drag}
+              onToggle={() => toggle(index)}
+              onStep={(dir) => move(index, enabledNeighbour(rows, index, dir))}
+            />
+          ))}
         </ol>
       )}
-    </div>
-  );
-}
-
-function Header({
-  t,
-  enabled,
-  total,
-  saving,
-  query,
-  onQuery,
-}: {
-  t: ReturnType<typeof useTranslations>;
-  enabled: number;
-  total: number;
-  saving: boolean;
-  query: string;
-  onQuery: (q: string) => void;
-}) {
-  return (
-    <div style={s.header}>
-      <h2 style={s.h2}>{t("skills.title")}</h2>
-      <span style={s.counter} className="tnum">
-        {t("skills.enabledCount", { linked: enabled, total })}
-      </span>
-      {saving && <span style={s.saving}>{t("skills.saving")}</span>}
-      <div style={s.filter}>
-        <Icon.Search size={13} style={s.filterIcon} />
-        <input
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder={t("skills.filterPlaceholder")}
-          aria-label={t("skills.filterPlaceholder")}
-          style={s.filterInput}
-        />
-      </div>
     </div>
   );
 }

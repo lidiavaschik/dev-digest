@@ -15,7 +15,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { RepoIntelService } from './service.js';
-import { RESYNC_JOB_KIND } from './constants.js';
 import type { IndexState } from './types.js';
 
 export default async function repoIntelRoutes(appBase: FastifyInstance) {
@@ -33,12 +32,9 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
     '/repos/:id/index-state',
     { schema: { params: IdParams } },
     async (req): Promise<IndexState> => {
-      // The facade is tenant-agnostic (its tables are keyed by repo_id), so the
-      // repo id from the URL has to be checked against the caller's workspace
-      // here — resolving the context alone does not scope anything.
+      // One use case: the service checks the repo belongs to this workspace.
       const { workspaceId } = await getContext(container, req);
-      await service.assertRepoInWorkspace(req.params.id, workspaceId);
-      return container.repoIntel.getIndexState(req.params.id);
+      return service.getIndexStateForWorkspace(workspaceId, req.params.id);
     },
   );
 
@@ -47,19 +43,8 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
     { schema: { params: IdParams } },
     async (req, reply) => {
       const { workspaceId } = await getContext(container, req);
-      await service.assertRepoInWorkspace(req.params.id, workspaceId);
-      // 202 even when enqueue fails (no handler / DB hiccup) so the UI can
-      // still poll /index-state without an inline error path. The actual
-      // outcome shows up in `repo_index_state` once the worker runs.
-      let jobId: string | null = null;
-      try {
-        const job = await container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, {
-          repoId: req.params.id,
-        });
-        jobId = job.id;
-      } catch {
-        // swallow — degraded path
-      }
+      // 202 even when enqueue fails, so the UI can keep polling /index-state.
+      const { jobId } = await service.requestResync(workspaceId, req.params.id);
       reply.code(202);
       return jobId
         ? { status: 'accepted', jobId }

@@ -72,6 +72,11 @@ export class AgentsRepository {
     return this.db.transaction(async (tx) => fn(new AgentsRepository(tx)));
   }
 
+  /** A repository bound to a transaction opened elsewhere (opaque UnitOfWork handle). */
+  withTx(tx: unknown): AgentsRepository {
+    return new AgentsRepository(tx as DbTx);
+  }
+
   /**
    * Number of skills ENABLED for each agent (one grouped query, no N+1). The
    * Skills tab persists every workspace skill's slot, so a plain link count

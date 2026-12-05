@@ -8,6 +8,8 @@ import type {
   ConventionsRepositoryPort,
   NewConvention,
   ScanResultPatch,
+  Tx,
+  UnitOfWork,
 } from './ports.js';
 import { toConventionRecord, toScanRecord } from './mappers.js';
 
@@ -16,8 +18,18 @@ import { toConventionRecord, toScanRecord } from './mappers.js';
  * Every candidate query is workspace-scoped. Scans are read by id only from
  * the job handler, whose payload came from an authenticated enqueue.
  */
-export class ConventionsRepository implements ConventionsRepositoryPort {
+export class ConventionsRepository implements ConventionsRepositoryPort, UnitOfWork {
   constructor(private db: Db) {}
+
+  /** Unit of work: the tx handle is a Drizzle transaction, opaque to the service. */
+  run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => fn(tx));
+  }
+
+  /** The caller's transaction when given, else the pool. */
+  private q(tx?: Tx): Db {
+    return (tx as Db | undefined) ?? this.db;
+  }
 
   /** Candidates with the skill they link to (left join, workspace-scoped). */
   private async select(where: SQL | undefined): Promise<ConventionRecord[]> {
@@ -88,10 +100,12 @@ export class ConventionsRepository implements ConventionsRepositoryPort {
     repoId: string,
     skillId: string,
     candidateIds: string[],
+    outer?: Tx,
   ): Promise<void> {
     const c = t.conventions;
     const inRepo = and(eq(c.workspaceId, workspaceId), eq(c.repoId, repoId));
-    await this.db.transaction(async (tx) => {
+    // Inside a caller's transaction this nests as a savepoint.
+    await this.q(outer).transaction(async (tx) => {
       await tx
         .update(c)
         .set({ skillId: null })
@@ -118,8 +132,9 @@ export class ConventionsRepository implements ConventionsRepositoryPort {
     repoId: string,
     scanId: string,
     rows: NewConvention[],
+    outer?: Tx,
   ): Promise<void> {
-    await this.db.transaction(async (tx) => {
+    await this.q(outer).transaction(async (tx) => {
       await tx
         .delete(t.conventions)
         .where(
@@ -177,10 +192,14 @@ export class ConventionsRepository implements ConventionsRepositoryPort {
     return row ? toScanRecord(row) : undefined;
   }
 
-  async updateScan(scanId: string, patch: ScanResultPatch & { jobId?: string }): Promise<void> {
+  async updateScan(
+    scanId: string,
+    patch: ScanResultPatch & { jobId?: string },
+    tx?: Tx,
+  ): Promise<void> {
     const { finished, ...rest } = patch;
     const set = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
-    await this.db
+    await this.q(tx)
       .update(t.conventionScans)
       .set({ ...set, ...(finished ? { finishedAt: sql`now()` } : {}) })
       .where(eq(t.conventionScans.id, scanId));

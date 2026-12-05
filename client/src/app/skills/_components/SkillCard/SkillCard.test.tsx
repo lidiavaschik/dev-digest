@@ -25,10 +25,19 @@ describe("SkillCard", () => {
     const onClick = vi.fn();
     const onToggle = vi.fn();
     renderWithProviders(<SkillCard skill={makeSkill()} onClick={onClick} onToggle={onToggle} />);
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Enable untested-branches" }));
     expect(onToggle).toHaveBeenCalledWith(false);
     expect(onClick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("untested-branches"));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("the name is a real button, so Enter and Space open the skill", () => {
+    const onClick = vi.fn();
+    renderWithProviders(<SkillCard skill={makeSkill()} onClick={onClick} active />);
+    const open = screen.getByRole("button", { name: "untested-branches" });
+    expect(open).toHaveAttribute("aria-current", "true");
+    fireEvent.click(open); // what a native button fires on Enter / Space
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 

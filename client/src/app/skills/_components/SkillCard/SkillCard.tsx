@@ -29,25 +29,29 @@ export function SkillCard({
   const meta = TYPE_META[skill.type];
   const SourceIcon = Icon[SOURCE_ICON[skill.source]];
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-current={active ? "true" : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && e.target === e.currentTarget) onClick?.();
-      }}
-      style={s.card(!!active)}
-    >
+    // The whole card is a mouse target; the keyboard / screen-reader target is
+    // the name <button> (Enter + Space for free), whose click bubbles up here.
+    // No role="button" on the card: it would nest the toggle and delete buttons.
+    <div onClick={onClick} style={s.card(!!active)}>
       <div style={s.headerRow}>
         <TypeIconTile type={skill.type} size={26} />
-        <span className="mono" style={s.name(skill.enabled)}>
+        <button
+          type="button"
+          className="mono"
+          style={s.name(skill.enabled)}
+          aria-current={active ? "true" : undefined}
+        >
           {skill.name}
-        </span>
+        </button>
         {onToggle && (
           // Stop the click here so toggling never navigates to the skill.
-          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} aria-label={t("card.toggleLabel", { name: skill.name })}>
-            <Toggle on={skill.enabled} onChange={onToggle} size={14} />
+          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <Toggle
+              on={skill.enabled}
+              onChange={onToggle}
+              size={14}
+              label={t("card.toggleLabel", { name: skill.name })}
+            />
           </div>
         )}
         {onDelete && (

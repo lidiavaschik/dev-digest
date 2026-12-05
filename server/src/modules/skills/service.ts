@@ -7,7 +7,7 @@ import type {
   SkillVersion,
   UpdateSkillInput,
 } from '@devdigest/shared';
-import { AppError, NotFoundError } from '../../platform/errors.js';
+import { NotFoundError, SkillImportError } from '../../platform/errors.js';
 import type {
   SkillFetcher,
   SkillRecord,
@@ -60,6 +60,14 @@ export class SkillsService {
     return rec;
   }
 
+  /**
+   * Run `fn` in the caller's transaction when one is passed (another module's
+   * use case owns the boundary), otherwise open this module's own.
+   */
+  private inTx<T>(tx: Tx | undefined, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return tx !== undefined ? fn(tx) : this.deps.uow.run(fn);
+  }
+
   async list(workspaceId: string): Promise<Skill[]> {
     const recs = await this.deps.repo.list(workspaceId);
     return recs.map((r) => this.toDto(r));
@@ -70,8 +78,8 @@ export class SkillsService {
   }
 
   /** Insert the skill at v1 and its v1 snapshot in one transaction. Dup name → 409. */
-  async create(workspaceId: string, input: CreateSkillInput): Promise<Skill> {
-    const rec = await this.deps.uow.run(async (tx) => {
+  async create(workspaceId: string, input: CreateSkillInput, opts: { tx?: Tx } = {}): Promise<Skill> {
+    const rec = await this.inTx(opts.tx, async (tx) => {
       const created = await this.deps.repo.insert(
         {
           workspaceId,
@@ -104,8 +112,13 @@ export class SkillsService {
    * and snapshot the full new content (message = client note or an auto one).
    * `enabled`-only or no-op patches write no version.
    */
-  async update(workspaceId: string, id: string, patch: UpdateSkillInput): Promise<Skill> {
-    const rec = await this.deps.uow.run(async (tx) => {
+  async update(
+    workspaceId: string,
+    id: string,
+    patch: UpdateSkillInput,
+    opts: { tx?: Tx } = {},
+  ): Promise<Skill> {
+    const rec = await this.inTx(opts.tx, async (tx) => {
       const current = await this.mustGet(workspaceId, id, { tx, forUpdate: true });
       const changed = changedContentFields(current, patch);
       const enabledChanged = patch.enabled !== undefined && patch.enabled !== current.enabled;
@@ -221,7 +234,7 @@ export class SkillsService {
   preview(filename: string, contentBase64: string): SkillImportPreview {
     const b64 = contentBase64.replace(/\s+/g, '');
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) {
-      throw new AppError('skill_import_invalid', 'content_base64 is not valid base64', 422);
+      throw new SkillImportError('content_base64 is not valid base64');
     }
     return { ...parseSkillUpload(filename, Buffer.from(b64, 'base64')), source_url: null };
   }

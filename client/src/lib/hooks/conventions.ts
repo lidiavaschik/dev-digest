@@ -9,7 +9,7 @@
 
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api } from "@/lib/api";
 import type {
   ConventionCandidate,
   ConventionScan,

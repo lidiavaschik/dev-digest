@@ -6,7 +6,7 @@ import { makeSkill, mockFetch, renderWithProviders } from "../../_testing/render
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 // The real AppShell needs repo/theme providers; this view only cares about its children.
-vi.mock("../../../../components/app-shell", () => ({
+vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 

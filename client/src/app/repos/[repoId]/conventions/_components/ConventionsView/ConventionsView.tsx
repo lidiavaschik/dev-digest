@@ -17,7 +17,14 @@ import { useActiveRepo } from "@/lib/repo-context";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { useToast } from "@/lib/toast";
 import { SKELETON_CARDS, type ConventionFilter } from "../../constants";
-import { countByStatus, defaultFilter, filterCandidates, selectedIds, upToDateSkill } from "../../helpers";
+import {
+  acceptedIds,
+  countByStatus,
+  defaultFilter,
+  filterCandidates,
+  selectedIds,
+  upToDateSkill,
+} from "../../helpers";
 import { ConventionsHeader } from "../ConventionsHeader";
 import { ConventionsToolbar } from "../ConventionsToolbar";
 import { ConventionCard } from "../ConventionCard";
@@ -100,21 +107,15 @@ export function ConventionsView({ repoId }: { repoId: string }) {
       {candidates.length > 0 && (
         <>
           <ConventionsToolbar
-            filter={filter}
-            counts={counts}
-            onFilter={setFilterChoice}
-            selected={selected.length}
-            allSelected={excluded.size === 0}
-            onToggleAll={() =>
-              setExcluded(
-                excluded.size === 0
-                  ? new Set(candidates.filter((c) => c.status === "accepted").map((c) => c.id))
-                  : new Set(),
-              )
-            }
-            onCreateSkill={() => setModalIds(selected)}
-            creating={modalIds !== null}
-            upToDate={upToDateSkill(candidates, selected)}
+            filter={{ value: filter, counts, onChange: setFilterChoice }}
+            selection={{
+              selected: selected.length,
+              allSelected: excluded.size === 0,
+              onToggleAll: () => setExcluded(excluded.size === 0 ? acceptedIds(candidates) : new Set()),
+              onCreateSkill: () => setModalIds(selected),
+              creating: modalIds !== null,
+              upToDate: upToDateSkill(candidates, selected),
+            }}
           />
 
           {visible.length === 0 ? (
@@ -132,9 +133,11 @@ export function ConventionsView({ repoId }: { repoId: string }) {
                         ? githubBlobUrl(activeRepo.full_name, activeRepo.default_branch, c.evidence_path, c.evidence_line ?? undefined)
                         : null
                     }
-                    selectable={c.status === "accepted"}
-                    selected={!excluded.has(c.id)}
-                    onSelect={(on) => toggleExcluded(c.id, on)}
+                    selection={
+                      c.status === "accepted"
+                        ? { selected: !excluded.has(c.id), onChange: (on) => toggleExcluded(c.id, on) }
+                        : null
+                    }
                     onStatus={(status) => update.mutate({ id: c.id, patch: { status } })}
                     onSave={(patch) => update.mutate({ id: c.id, patch })}
                     onCopy={copy}

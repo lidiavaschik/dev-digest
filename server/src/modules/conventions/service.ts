@@ -20,6 +20,7 @@ import type {
   RepoSummary,
   SampleSource,
   SkillWriter,
+  UnitOfWork,
 } from './ports.js';
 import {
   buildSkillBody,
@@ -58,6 +59,8 @@ export interface ConventionsServiceDeps {
   model: ExtractionModel;
   jobs: JobQueue;
   skills: SkillWriter;
+  /** Transaction boundary for use cases that write more than one table. */
+  uow: UnitOfWork;
   /** Overridable for tests. */
   scanDeadlineMs?: number;
   now?: () => number;
@@ -223,17 +226,25 @@ export class ConventionsService {
     const current = await this.deps.repo.getScan(scanId);
     if (current?.status !== 'running') return;
 
-    await this.deps.repo.replacePending(workspaceId, repoId, scanId, kept);
-    await this.deps.repo.updateScan(scanId, {
-      status: 'done',
-      model: result.model,
-      costUsd: result.costUsd,
-      sampledFiles: sampledPaths,
-      proposed: proposed.length,
-      droppedUngrounded: ungrounded,
-      droppedDuplicate: dropped,
-      error: null,
-      finished: true,
+    // One boundary: the new candidates and the scan's 'done' land together, so
+    // a failure can't leave replaced candidates under a scan still 'running'.
+    await this.deps.uow.run(async (tx) => {
+      await this.deps.repo.replacePending(workspaceId, repoId, scanId, kept, tx);
+      await this.deps.repo.updateScan(
+        scanId,
+        {
+          status: 'done',
+          model: result.model,
+          costUsd: result.costUsd,
+          sampledFiles: sampledPaths,
+          proposed: proposed.length,
+          droppedUngrounded: ungrounded,
+          droppedDuplicate: dropped,
+          error: null,
+          finished: true,
+        },
+        tx,
+      );
     });
   }
 
@@ -329,20 +340,27 @@ export class ConventionsService {
       enabled: input.enabled,
     };
     const existing = await this.deps.skills.findByName(workspaceId, input.name);
-    const skill = existing
-      ? await this.deps.skills.update(workspaceId, existing.id, {
-          ...content,
-          message: input.message?.trim() || RE_EXTRACTED_MESSAGE,
-        })
-      : await this.deps.skills.create(workspaceId, { ...content, message: input.message });
+    // One boundary: skill write, agent link and candidate links commit or roll
+    // back together — a failed link must not leave an orphan skill version.
+    const skill = await this.deps.uow.run(async (tx) => {
+      const saved = existing
+        ? await this.deps.skills.update(
+            workspaceId,
+            existing.id,
+            { ...content, message: input.message?.trim() || RE_EXTRACTED_MESSAGE },
+            tx,
+          )
+        : await this.deps.skills.create(workspaceId, { ...content, message: input.message }, tx);
 
-    if (input.agent_id) {
-      const linked = await this.deps.skills.linkToAgent(workspaceId, input.agent_id, skill.id);
-      if (!linked) throw new NotFoundError('Agent not found');
-    }
-    // Remember what went in, so the board can tell "already in the skill" from
-    // "new since the last save" (and Create skill has nothing to do until then).
-    await this.deps.repo.linkToSkill(workspaceId, repoId, skill.id, input.candidate_ids);
+      if (input.agent_id) {
+        const linked = await this.deps.skills.linkToAgent(workspaceId, input.agent_id, saved.id, tx);
+        if (!linked) throw new NotFoundError('Agent not found');
+      }
+      // Remember what went in, so the board can tell "already in the skill" from
+      // "new since the last save" (and Create skill has nothing to do until then).
+      await this.deps.repo.linkToSkill(workspaceId, repoId, saved.id, input.candidate_ids, tx);
+      return saved;
+    });
     return { skill, created: !existing, linked_agent_id: input.agent_id };
   }
 }

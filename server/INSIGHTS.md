@@ -28,6 +28,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Codebase Patterns
 <!-- Non-obvious conventions or decisions with rationale, not already in AGENTS.md -->
 
+### 2026-12-05 — a cross-module use case can't own a transaction unless the callee services accept `tx`
+- What: conventions `saveSkill` (skill write + agent link + candidate links) used SkillsService/AgentsService, which each opened their OWN `uow.run` / `repo.transaction` — so "one UnitOfWork" around them still committed in 3 pieces.
+- Why: a service that always starts its own transaction ignores the caller's boundary; only passing the opaque tx down makes the outer boundary real.
+- Rule: give the callee an optional `tx` (SkillsService `create/update(…, { tx })` → `inTx`, AgentsService `withTx(tx)`); inside a tx, a repo's own `db.transaction` nests as a savepoint, so existing atomic repo methods keep working.
+- Evidence: src/modules/conventions/composition.ts · src/modules/skills/service.ts inTx · test/conventions.it.test.ts · test/conventions-service.test.ts "ONE transaction"
+
 ### 2026-09-30 — never mix the DB clock and the app clock on one timestamp column
 - What: `skills.updated_at` defaulted to Postgres `now()` on insert but was set to JS `new Date()` on update; `updated_at(v2) >= updated_at(v1)` flaked in the testcontainer (…239 → …234).
 - Why: the app host and the DB container clocks differ by a few ms (more in prod); each write site used a different one.

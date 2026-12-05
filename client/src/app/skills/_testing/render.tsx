@@ -7,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Skill } from "@devdigest/shared";
 import messages from "../../../../messages/en/skills.json";
-import { ToastProvider } from "../../../lib/toast";
+import { ToastProvider } from "@/lib/toast";
 
 export function makeSkill(o: Partial<Skill> = {}): Skill {
   return {
