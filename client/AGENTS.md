@@ -9,7 +9,7 @@ src/app/**/page.tsx               thin route pages
 src/app/**/_components/<Name>/    Name.tsx · index.ts · styles.ts · constants.ts · helpers.ts · Name.test.tsx
 src/components/                   cross-route components (app-shell, diff-viewer, …)
 src/lib/api.ts                    apiFetch + ApiError — the only place that calls fetch
-src/lib/hooks/<domain>.ts         all TanStack Query hooks (agents, core, reviews, trace, repo-intel)
+src/lib/hooks/<domain>.ts         all TanStack Query hooks, one file per domain (re-exported from index.ts)
 src/vendor/ui/                    @devdigest/ui — primitives, kit, charts, shell
 src/vendor/shared/                COPY of server/src/vendor/shared
 messages/en/<ns>.json             next-intl strings, one namespace per feature
