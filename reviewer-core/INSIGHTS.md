@@ -2,7 +2,7 @@
 Lessons learned while working in this package (by humans or agents).
 Maintained via the engineering-insights skill (.claude/skills/engineering-insights) — read it
 before work, add only verified non-obvious lessons after. Newest first within a section.
-Keep each entry ≤5 lines. Agents only append; changing, moving to CLAUDE.md or deleting existing entries needs the user's OK.
+Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or deleting existing entries needs the user's OK.
 
 <!-- Entry format:
 ### YYYY-MM-DD — short title
@@ -19,11 +19,24 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to CLAUDE.md or
 ## What Doesn't Work
 <!-- Failed approaches / anti-patterns, with the reason -->
 
+### 2026-09-29 — wrapping `skills` / `memory` in `<untrusted>` disarms them
+- What: the obvious "fix" for community skill bodies reaching the prompt unwrapped is to send them through `wrapUntrusted` like the diff. It silently breaks reviews: INJECTION_GUARD tells the model everything inside those delimiters is DATA and to ignore instructions in it — and a skill IS instructions ("flag secrets", "check for N+1").
+- Why: the guard's blast radius is the delimiter, so wrapping is only correct for content the model must not obey. Skills and memory are content it must obey.
+- Rule: never wrap skills/memory as untrusted. Neutralize delimiters inside them (`neutralizeDelimiters`, so a body can't forge or close a block) and vet what a community skill *says* at install time, not in prompt assembly.
+- Evidence: src/prompt.ts (skillsBlock/memoryBlock comment) · test/prompt.test.ts "neutralizes delimiters in a skill body without wrapping skills as data"
+
 ## Codebase Patterns
-<!-- Non-obvious conventions or decisions with rationale, not already in CLAUDE.md -->
+<!-- Non-obvious conventions or decisions with rationale, not already in AGENTS.md -->
 
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
+
+### 2026-10-13 — LLM wall-clock: OpenRouter ignores `timeoutMs`; reasoning models eat `max_tokens`
+- What: a conventions call ran 126s (2 attempts) against a 120s job timeout. `OpenRouterProvider.completeStructured` never reads `req.timeoutMs` (SDK client default 90s + 2 SDK retries, plus its own repair loop), and deepseek-v4-flash spent ~7.4k completion tokens (thinking) on 8 items, so `max_tokens: 4000` truncated the JSON → repair attempt.
+- Why: reasoning tokens count as completion tokens; a truncated structured reply is a schema failure, which triggers a full re-prompt.
+- Rule: enforce your own deadline (Promise.race) below the job timeout, size `max_tokens` for reasoning (≥3× the visible output), and register long jobs with `jobs.register(kind, fn, { timeoutMs })`.
+- Evidence: src/llm/openrouter.ts completeStructured · server/src/modules/conventions/constants.ts SCAN_DEADLINE_MS
+- Also in: server/INSIGHTS.md
 
 ## Recurring Errors & Fixes
 <!-- Exact error text → cause → fix -->

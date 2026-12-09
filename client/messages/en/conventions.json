@@ -6,21 +6,81 @@
     "repoFallback": "repo",
     "subtitle": "Scan the cloned repo to surface house-rules — each backed by evidence you can turn into a Skill.",
     "scanning": "Scanning…",
-    "rescan": "Re-scan",
-    "runExtraction": "Run extraction",
+    "rescan": "ReScan",
     "extractionFailed": "Extraction failed",
     "loadError": "Could not load conventions.",
     "empty": {
       "title": "No conventions extracted yet",
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
-      "cta": "Run extraction"
+      "cta": "Run Scan"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "lastScan": "Detected from {sampled, plural, one {# sample file} other {# sample files}} · last scan {when}",
+    "scanSummary": "{model} · {proposed} proposed · {droppedUngrounded} dropped without evidence · {droppedDuplicate} already decided",
+    "scanRunning": "Scanning the repository — sampling files, asking the model, verifying every citation. This usually takes 1–2 minutes; you can leave the page.",
+    "selectedCount": "{selected} of {total} accepted",
+    "selectAll": "Select all",
+    "deselectAll": "Deselect all",
+    "createSkill": "Create skill",
+    "filter": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "rejected": "Rejected"
+    },
+    "emptyFiltered": {
+      "title": "Nothing here",
+      "body": "No candidate in this state. Switch the filter, or re-scan the repo."
+    },
+    "runScan": "Run Scan",
+    "upToDate": "Already in {name} · v{version}"
   },
   "card": {
     "confidence": "Confidence",
     "accepted": "Accepted",
     "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "acceptAsSkill": "Accept as Skill",
+    "accept": "Accept",
+    "rejected": "Rejected",
+    "reject": "Reject",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "ruleLabel": "Rule",
+    "rationaleLabel": "Why it matters",
+    "categoryLabel": "Category",
+    "copyEvidence": "Copy evidence",
+    "copied": "Evidence copied",
+    "openOnGitHub": "Open this line on GitHub",
+    "includeInSkill": "Include in skill",
+    "category": {
+      "naming": "naming",
+      "structure": "structure",
+      "errors": "errors",
+      "testing": "testing",
+      "imports": "imports",
+      "typing": "typing",
+      "api": "api",
+      "general": "general"
+    },
+    "inSkill": "In {name} · v{version}"
+  },
+  "modal": {
+    "title": "Create skill from conventions",
+    "mergedFrom": "Merged from {count, plural, one {# accepted convention} other {# accepted conventions}} in {repo}. Everything below is editable before you save.",
+    "enabled": "Enabled",
+    "enabledHint": "Whether this block is added to agents’ prompts.",
+    "linkAgent": "Link to agent",
+    "linkAgentNone": "Don’t link — just save the skill",
+    "linkAgentHint": "The skill is appended to that agent’s prompt; its other skills stay.",
+    "footerNew": "Saved as v1 · added to Skills Lab",
+    "footerExisting": "Updates the existing skill to v{version} · history kept",
+    "cancel": "Cancel",
+    "submit": "Create skill",
+    "update": "Update skill",
+    "submitting": "Saving…",
+    "loadFailed": "Could not build the skill draft.",
+    "created": "Skill “{name}” saved.",
+    "createdLinked": "Skill “{name}” saved and linked to {agent}.",
+    "openSkill": "Open skill"
   }
 }
