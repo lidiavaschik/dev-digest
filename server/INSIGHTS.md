@@ -108,6 +108,13 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Recurring Errors & Fixes
 <!-- Exact error text → cause → fix -->
 
+### 2026-12-09 — ERR_PNPM_IGNORED_BUILDS on install / dev.sh
+- What: "Ignored build scripts: esbuild" aborts `pnpm install`; `pnpm approve-builds` at the repo root says "no packages awaiting approval".
+- Why: pnpm 12 treats the placeholder `allowBuilds: { esbuild: set this to true or false }` in pnpm-workspace.yaml as unapproved; the repo root isn't a pnpm project.
+- Rule: set each `allowBuilds` entry to a boolean in `<pkg>/pnpm-workspace.yaml` (esbuild/protobufjs true; optional natives ssh2/cpu-features false).
+- Evidence: server/pnpm-workspace.yaml · `pnpm install --frozen-lockfile` OK
+- Also in: client/INSIGHTS.md
+
 ### 2026-10-13 — API process dies after a background job finally fails
 - What: `curl localhost:3001` → connection refused right after a job hit "Operation timed out after 120000ms"; `tsx watch` was still alive with no child listening.
 - Why: `JobRunner.enqueue` returns `{ id, done }` and `done` REJECTS once retries are exhausted; no caller observes it, so Node treats it as an unhandled rejection and exits.

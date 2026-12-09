@@ -31,11 +31,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
 
-### 2026-12-09 — `pnpm vitest …` can rewrite pnpm-lock.yaml and drop the security overrides
-- What: `pnpm vitest run X` ran an implicit install ("Ignored build scripts: esbuild"), ran no tests, and rewrote the lockfile — the `overrides:` block (postcss, katex) was gone and postcss's specifier was changed.
-- Why: local pnpm is 12.4.2 and there is no `packageManager` pin; the overrides live in package.json `pnpm.overrides`, which this pnpm apparently doesn't apply (probable cause, not confirmed).
-- Rule: run tests via `./node_modules/.bin/vitest run …` (or check `git status` afterwards); if pnpm-lock.yaml changed unexpectedly, `git checkout -- pnpm-lock.yaml`.
-- Evidence: `git diff client/pnpm-lock.yaml` (-overrides, postcss ^8.5.23 → ^8.5.33) · client/package.json:41
+### 2026-12-09 — pnpm 12: overrides and build approvals live ONLY in pnpm-workspace.yaml
+- What: `pnpm vitest` / `./scripts/dev.sh` ran an implicit install, failed with ERR_PNPM_IGNORED_BUILDS (esbuild) and rewrote pnpm-lock.yaml without its `overrides:` block (postcss, katex).
+- Why: pnpm 12 ignores package.json `pnpm.overrides` (lockfile drift → install on every run), and an `allowBuilds:` value of "set this to true or false" (pnpm's own placeholder) counts as not approved.
+- Rule: keep `overrides` and boolean `allowBuilds` in pnpm-workspace.yaml (client AND server); `pnpm install --frozen-lockfile` passing = config matches the lockfile.
+- Evidence: client/pnpm-workspace.yaml · server/pnpm-workspace.yaml · `pnpm install --frozen-lockfile` OK after the fix
+- Also in: server/INSIGHTS.md
 
 ### 2026-09-30 — `pnpm build` while `pnpm dev` runs breaks the dev server and tsc
 - What: running `pnpm build` (e.g. from a parallel agent) with the dev server up made `/agents` answer 500 until dev recompiled, and `tsc` briefly reported "'/skills' does not satisfy AppRoutes" from stale `.next/types`.

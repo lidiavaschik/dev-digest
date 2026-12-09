@@ -1,3 +1,8 @@
 allowBuilds:
-  esbuild: set this to true or false
-  sharp: set this to true or false
+  esbuild: true
+  sharp: true
+
+# Mirrors package.json "pnpm.overrides": pnpm ≥11 reads overrides only from here.
+overrides:
+  postcss: ^8.5.23
+  katex: ^0.18.2
