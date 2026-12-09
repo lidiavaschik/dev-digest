@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 export const s = {
-  body: { display: "flex", flexDirection: "column" } satisfies CSSProperties,
+  body: { display: "flex", flexDirection: "column", padding: 24 } satisfies CSSProperties,
   banner: {
     display: "flex",
     alignItems: "center",

@@ -31,6 +31,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
 
+### 2026-12-09 — `pnpm vitest …` can rewrite pnpm-lock.yaml and drop the security overrides
+- What: `pnpm vitest run X` ran an implicit install ("Ignored build scripts: esbuild"), ran no tests, and rewrote the lockfile — the `overrides:` block (postcss, katex) was gone and postcss's specifier was changed.
+- Why: local pnpm is 12.4.2 and there is no `packageManager` pin; the overrides live in package.json `pnpm.overrides`, which this pnpm apparently doesn't apply (probable cause, not confirmed).
+- Rule: run tests via `./node_modules/.bin/vitest run …` (or check `git status` afterwards); if pnpm-lock.yaml changed unexpectedly, `git checkout -- pnpm-lock.yaml`.
+- Evidence: `git diff client/pnpm-lock.yaml` (-overrides, postcss ^8.5.23 → ^8.5.33) · client/package.json:41
+
 ### 2026-09-30 — `pnpm build` while `pnpm dev` runs breaks the dev server and tsc
 - What: running `pnpm build` (e.g. from a parallel agent) with the dev server up made `/agents` answer 500 until dev recompiled, and `tsc` briefly reported "'/skills' does not satisfy AppRoutes" from stale `.next/types`.
 - Why: both write the same `.next/` dir; build overwrites the dev server's chunks and generated route types.
