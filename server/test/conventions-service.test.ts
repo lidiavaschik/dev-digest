@@ -10,6 +10,8 @@ import type {
 import type { Extraction } from '../src/modules/conventions/prompt.js';
 import {
   NOTHING_TO_SAMPLE,
+  REPO_CLONE_FAILED_PREFIX,
+  REPO_NOT_CLONED,
   SCAN_INTERRUPTED,
   SCAN_TIMED_OUT,
   STALE_SCAN_MS,
@@ -22,7 +24,7 @@ import {
  */
 
 const WS = 'ws-1';
-const REPO = { id: 'repo-1', owner: 'acme', name: 'billing', fullName: 'acme/billing' };
+const REPO = { id: 'repo-1', owner: 'acme', name: 'billing', fullName: 'acme/billing', clonePath: '/clones/acme/billing' as string | null };
 const USERS_TS = [
   'export async function getUser(id: string) {',
   '  const user = await db.users.find(id);',
@@ -117,6 +119,8 @@ describe('ConventionsService', () => {
   let existingSkill: { id: string; version: number } | undefined;
   let agents: Set<string>;
   let modelDelay: Promise<void> | null;
+  let clonePath: string | null;
+  let cloneError: string | null;
   let now: number;
   let service: ConventionsService;
   /** Transaction log + the tx handle each write received (fake UnitOfWork). */
@@ -135,6 +139,8 @@ describe('ConventionsService', () => {
     existingSkill = undefined;
     agents = new Set(['agent-1']);
     modelDelay = null;
+    clonePath = REPO.clonePath;
+    cloneError = null;
     now = Date.now();
     txLog = [];
     txSeen = [];
@@ -159,7 +165,10 @@ describe('ConventionsService', () => {
     };
     service = new ConventionsService({
       repo,
-      repos: { getById: async (ws, id) => (ws === WS && id === REPO.id ? REPO : undefined) },
+      repos: {
+        getById: async (ws, id) => (ws === WS && id === REPO.id ? { ...REPO, clonePath } : undefined),
+        latestCloneError: async () => cloneError,
+      },
       samples: { getConventionSamples: async () => ['src/users.ts', '../escape.ts'] },
       files: {
         readFile: async (_ref, path) => {
@@ -268,12 +277,32 @@ describe('ConventionsService', () => {
     expect(await service.latestScan(WS, REPO.id)).toMatchObject({ status: 'failed', error: 'OpenRouter 429' });
   });
 
-  it('an unindexed, uncloned repo fails with an actionable message and no model call', async () => {
+  it('a cloned but unindexed repo fails with an actionable message and no model call', async () => {
     files = {};
     const scan = await service.startScan(WS, REPO.id);
     await service.runScan({ scanId: scan.id });
     expect(modelCalls).toHaveLength(0);
     expect((await service.latestScan(WS, REPO.id))!.error).toBe(NOTHING_TO_SAMPLE);
+  });
+
+  it('a repo whose clone failed says so, carrying the clone error', async () => {
+    files = {};
+    clonePath = null;
+    cloneError = 'GitHub refused access to this repository.';
+    const scan = await service.startScan(WS, REPO.id);
+    await service.runScan({ scanId: scan.id });
+    expect(modelCalls).toHaveLength(0);
+    expect((await service.latestScan(WS, REPO.id))!.error).toBe(
+      REPO_CLONE_FAILED_PREFIX + 'GitHub refused access to this repository.',
+    );
+  });
+
+  it('a repo not cloned yet (no failed clone) asks to wait or Refresh', async () => {
+    files = {};
+    clonePath = null;
+    const scan = await service.startScan(WS, REPO.id);
+    await service.runScan({ scanId: scan.id });
+    expect((await service.latestScan(WS, REPO.id))!.error).toBe(REPO_NOT_CLONED);
   });
 
   it('runScan is a no-op for a scan that already finished (JobRunner retry)', async () => {

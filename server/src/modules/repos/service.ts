@@ -93,7 +93,10 @@ export class RepoService {
     const fullName = `${owner}/${name}`;
 
     const existing = await this.repo.findByFullName(workspaceId, fullName);
-    if (existing) return { repo: toRepoDto(existing), created: false };
+    if (existing) {
+      const cloneError = await this.repo.latestCloneError(workspaceId, existing.id);
+      return { repo: toRepoDto(existing, cloneError), created: false };
+    }
 
     const row = await this.repo.insert({ workspaceId, owner, name, fullName, createdBy: userId });
     await this.container.jobs.enqueue(workspaceId, CLONE_JOB_KIND, {
@@ -107,8 +110,11 @@ export class RepoService {
   }
 
   async list(workspaceId: string): Promise<Repo[]> {
-    const rows = await this.repo.list(workspaceId);
-    return rows.map(toRepoDto);
+    const [rows, failures] = await Promise.all([
+      this.repo.list(workspaceId),
+      this.repo.cloneFailures(workspaceId),
+    ]);
+    return rows.map((row) => toRepoDto(row, failures.get(row.id) ?? null));
   }
 
   /** Re-fetch the clone for an existing repo (enqueues a fresh `clone` job). */

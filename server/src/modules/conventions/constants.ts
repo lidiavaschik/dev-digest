@@ -93,7 +93,14 @@ export const SCAN_TIMED_OUT =
   'The model did not answer in time. Re-scan, or pick a faster model for "Conventions" in Settings → Feature Models.';
 export const SCAN_INTERRUPTED = 'The scan was interrupted (the server restarted). Re-scan to try again.';
 
+/**
+ * Why a scan found nothing to read — three different causes, three different
+ * fixes, so the scan says which one it hit instead of a catch-all.
+ */
 export const NOTHING_TO_SAMPLE =
-  'Nothing to sample — the repository has not been cloned and indexed yet. Open it once so repo-intel can index it, then re-run the scan.';
+  'Nothing to sample — the clone has no readable config or source files yet. Wait for repo-intel to finish indexing (or press Refresh on the repository), then re-run the scan.';
+export const REPO_NOT_CLONED =
+  'Nothing to sample — the repository has not been cloned yet. If it was just added, wait for the clone to finish; otherwise press Refresh on the repository, then re-run the scan.';
+export const REPO_CLONE_FAILED_PREFIX = 'Nothing to sample — the repository could not be cloned. ';
 
 export const RE_EXTRACTED_MESSAGE = 'Re-extracted from conventions';

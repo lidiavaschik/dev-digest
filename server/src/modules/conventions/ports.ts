@@ -128,9 +128,13 @@ export interface RepoSummary {
   owner: string;
   name: string;
   fullName: string;
+  /** Local checkout path; null until a clone job succeeds. */
+  clonePath: string | null;
 }
 export interface RepoLookup {
   getById(workspaceId: string, repoId: string): Promise<RepoSummary | undefined>;
+  /** Why the repo's latest clone job failed (user-facing), or null. */
+  latestCloneError(workspaceId: string, repoId: string): Promise<string | null>;
 }
 
 /** repo-intel's rank-ordered sample (paths only). */

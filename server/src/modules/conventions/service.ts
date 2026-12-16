@@ -43,6 +43,8 @@ import {
   MAX_REJECTED_IN_PROMPT,
   MAX_SAMPLE_CHARS,
   NOTHING_TO_SAMPLE,
+  REPO_CLONE_FAILED_PREFIX,
+  REPO_NOT_CLONED,
   RE_EXTRACTED_MESSAGE,
   SCAN_DEADLINE_MS,
   SCAN_INTERRUPTED,
@@ -188,7 +190,7 @@ export class ConventionsService {
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
 
     const files = await this.sample(repoId, ref);
-    if (files.length === 0) throw new ValidationError(NOTHING_TO_SAMPLE);
+    if (files.length === 0) throw new ValidationError(await this.whyNothingToSample(workspaceId, repo));
 
     const { text, included } = renderSamples(files, MAX_SAMPLE_CHARS);
     // Only files that actually reached the prompt may be cited.
@@ -256,6 +258,13 @@ export class ConventionsService {
    * and migrations. A file that cannot be read is skipped rather than fatal:
    * `CONFIG_SAMPLE_PATHS` is a wish-list, and most repos have only a few of them.
    */
+  /** Empty sample → name the cause: a failed clone, a clone still pending, or no index yet. */
+  private async whyNothingToSample(workspaceId: string, repo: RepoSummary): Promise<string> {
+    if (repo.clonePath) return NOTHING_TO_SAMPLE;
+    const cloneError = await this.deps.repos.latestCloneError(workspaceId, repo.id);
+    return cloneError ? REPO_CLONE_FAILED_PREFIX + cloneError : REPO_NOT_CLONED;
+  }
+
   private async sample(repoId: string, ref: RepoRef): Promise<SampledFile[]> {
     const codePaths = await this.deps.samples
       .getConventionSamples(repoId, TOP_CODE_SAMPLES)

@@ -2,10 +2,14 @@ import { type Repo } from '@devdigest/shared';
 import * as t from '../../db/schema.js';
 import { AppError } from '../../platform/errors.js';
 import {
+  CLONE_ACCESS_DENIED_MESSAGE,
+  CLONE_ACCESS_DENIED_RE,
+  CLONE_FAILED_PREFIX,
   GITHUB_HOST,
   GITHUB_OWNER_RE,
   GITHUB_REPO_RE,
   GITHUB_SSH_RE,
+  MAX_CLONE_ERROR_CHARS,
 } from './constants.js';
 
 /**
@@ -105,8 +109,26 @@ export function canonicalCloneUrl(owner: string, name: string): string {
   return `https://${GITHUB_HOST}/${owner}/${name}.git`;
 }
 
-/** Map a persisted repo row to the API `Repo` DTO. */
-export function toRepoDto(row: typeof t.repos.$inferSelect): Repo {
+/**
+ * Turn a failed clone job's raw git output into a user-facing message. Access
+ * problems get an actionable hint; anything else keeps git's `fatal:` line with
+ * server paths and any URL credentials stripped (the raw text names the local
+ * clone directory, which the browser has no business seeing).
+ */
+export function describeCloneError(raw: string | null | undefined): string {
+  const text = raw ?? '';
+  if (CLONE_ACCESS_DENIED_RE.test(text)) return CLONE_ACCESS_DENIED_MESSAGE;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const detail = lines.find((l) => /^fatal:/i.test(l)) ?? lines.find((l) => !/^Cloning into/i.test(l)) ?? 'unknown error';
+  const safe = detail
+    .replace(/(https?:\/\/)[^/\s@]+@/gi, '$1')
+    .replace(/'\/[^']*'/g, "'…'")
+    .slice(0, MAX_CLONE_ERROR_CHARS);
+  return CLONE_FAILED_PREFIX + safe;
+}
+
+/** Map a persisted repo row (+ its latest clone failure, if any) to the API `Repo` DTO. */
+export function toRepoDto(row: typeof t.repos.$inferSelect, cloneError: string | null = null): Repo {
   return {
     id: row.id,
     workspace_id: row.workspaceId,
@@ -115,6 +137,7 @@ export function toRepoDto(row: typeof t.repos.$inferSelect): Repo {
     full_name: row.fullName,
     default_branch: row.defaultBranch,
     clone_path: row.clonePath,
+    clone_error: cloneError,
     last_polled_at: row.lastPolledAt?.toISOString() ?? null,
     created_by: row.createdBy,
   };

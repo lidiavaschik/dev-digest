@@ -1,6 +1,8 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import { CLONE_JOB_KIND } from './constants.js';
+import { describeCloneError } from './helpers.js';
 
 /**
  * F1 — repos data-access layer. The ONLY place that touches the `repos`
@@ -75,6 +77,36 @@ export class RepoRepository {
       .update(t.repos)
       .set({ clonePath, lastPolledAt: new Date() })
       .where(eq(t.repos.id, repoId));
+  }
+
+  /**
+   * Why each repo's LATEST clone job failed, as a user-facing message — keyed
+   * by repo id. A repo whose latest clone is queued/running/done is absent, so
+   * a successful Refresh clears the error. Pass `repoId` to look up just one.
+   */
+  async cloneFailures(workspaceId: string, repoId?: string): Promise<Map<string, string>> {
+    const jobRepoId = sql<string>`${t.jobs.payload}->>'repoId'`;
+    const rows = await this.db
+      .selectDistinctOn([jobRepoId], { repoId: jobRepoId, status: t.jobs.status, error: t.jobs.error })
+      .from(t.jobs)
+      .where(
+        and(
+          eq(t.jobs.workspaceId, workspaceId),
+          eq(t.jobs.kind, CLONE_JOB_KIND),
+          repoId ? sql`${jobRepoId} = ${repoId}` : undefined,
+        ),
+      )
+      .orderBy(jobRepoId, desc(t.jobs.scheduledAt));
+    const out = new Map<string, string>();
+    for (const r of rows) {
+      if (r.repoId && r.status === 'failed') out.set(r.repoId, describeCloneError(r.error));
+    }
+    return out;
+  }
+
+  /** The latest clone failure for one repo (user-facing), or null. */
+  async latestCloneError(workspaceId: string, repoId: string): Promise<string | null> {
+    return (await this.cloneFailures(workspaceId, repoId)).get(repoId) ?? null;
   }
 
   async remove(workspaceId: string, id: string): Promise<boolean> {

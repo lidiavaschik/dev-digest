@@ -147,6 +147,8 @@ export const Repo = z.object({
   full_name: z.string(),
   default_branch: z.string(),
   clone_path: z.string().nullable(),
+  /** Why the latest clone job failed (user-facing); null when it succeeded or is still running. */
+  clone_error: z.string().nullable(),
   last_polled_at: z.string().nullable(),
   created_by: z.string().nullable(),
 });

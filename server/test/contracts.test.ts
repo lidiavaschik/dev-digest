@@ -197,6 +197,7 @@ describe('platform DTOs', () => {
         full_name: 'acme/payments-api',
         default_branch: 'main',
         clone_path: null,
+        clone_error: null,
         last_polled_at: null,
         created_by: null,
       }),

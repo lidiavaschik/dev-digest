@@ -61,6 +61,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
 
+### 2026-12-09 — GitHub 403 "Write access to repository not granted" on a CLONE = token can't read the repo
+- What: lidiavaschik/lib-sarny never cloned (`clone_path` null, `jobs.error` = that 403), so the conventions scan failed downstream with a misleading "open it once so repo-intel can index it".
+- Why: GitHub answers an HTTPS clone with this text when the PAT (typically fine-grained, "selected repositories") doesn't include the repo at all. "Write" is a red herring: cloning only needs Contents: Read.
+- Rule: when a repo feature reports "nothing to sample / not indexed", check the repo's latest `clone` row in `jobs` first. The error now shows up as `Repo.clone_error` and in the pulls-page banner.
+- Evidence: src/modules/repos/helpers.ts describeCloneError · src/modules/repos/repository.ts cloneFailures · test/repos-clone-error.test.ts
+
 ### 2026-10-13 — LLM wall-clock: OpenRouter ignores `timeoutMs`; reasoning models eat `max_tokens`
 - What: a conventions call ran 126s (2 attempts) against a 120s job timeout. `OpenRouterProvider.completeStructured` never reads `req.timeoutMs` (SDK client default 90s + 2 SDK retries, plus its own repair loop), and deepseek-v4-flash spent ~7.4k completion tokens (thinking) on 8 items, so `max_tokens: 4000` truncated the JSON → repair attempt.
 - Why: reasoning tokens count as completion tokens; a truncated structured reply is a schema failure, which triggers a full re-prompt.

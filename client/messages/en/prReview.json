@@ -125,5 +125,8 @@
   },
   "cost": {
     "none": "No cost data (failed run or unpriced model)"
+  },
+  "cloneFailed": {
+    "title": "Repository clone failed"
   }
 }
