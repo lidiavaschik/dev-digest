@@ -39,6 +39,9 @@ export {
   reviewPullRequest,
   DEFAULT_MAP_THRESHOLD_LINES,
   DEFAULT_REVIEW_MAX_RETRIES,
+  DEFAULT_MAX_SINGLE_PASS_DIFF_CHARS,
+  DEFAULT_BATCH_DIFF_CHARS,
+  batchDiff,
   type ReviewInput,
   type ReviewOutcome,
   type ReviewEvent,
@@ -53,6 +56,14 @@ export {
   countBlockers,
   type ToReviewOptions,
 } from './output/to-review.js';
+
+// Typed LLM failures that carry the usage of the calls that did run.
+export {
+  LlmCallError,
+  ReviewFailedError,
+  type LlmUsage,
+  type LlmFailureReason,
+} from './llm/errors.js';
 
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.

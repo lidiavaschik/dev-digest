@@ -10,6 +10,7 @@ import { Review as ReviewSchema } from '@devdigest/shared';
 import { assemblePrompt } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { LlmCallError, ReviewFailedError, timeoutMessage } from '../llm/errors.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -30,6 +31,20 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
 /** Default structured-output reprompt retries (matches REVIEW_MAX_RETRIES). */
 export const DEFAULT_REVIEW_MAX_RETRIES = 2;
+/**
+ * Largest diff (raw chars) still sent in ONE call. Above it, a 'single-pass'
+ * review falls back to map-reduce in batches. A 77-file / ~305k-char diff
+ * (~100k tokens) made a reasoning model think for ~15 min per attempt (~140k
+ * completion tokens) and drift out of the JSON schema.
+ */
+export const DEFAULT_MAX_SINGLE_PASS_DIFF_CHARS = 120_000;
+/** Target size of one batch when an oversized single-pass diff is split. */
+export const DEFAULT_BATCH_DIFF_CHARS = 60_000;
+/**
+ * Extra time the engine's own deadline waits beyond `callTimeoutMs`, so a
+ * provider that honours the timeout reports first, with its usage attached.
+ */
+const ENGINE_DEADLINE_GRACE_MS = 2_000;
 
 export type ReviewStrategy = 'auto' | 'single-pass' | 'map-reduce';
 export type ReviewMode = 'single-pass' | 'map-reduce';
@@ -77,6 +92,16 @@ export interface ReviewInput {
   maxRetries?: number;
   /** Override the map-reduce line threshold. */
   mapThresholdLines?: number;
+  /** Override the single-pass size cap (raw diff chars); above it the diff is batched. */
+  maxSinglePassDiffChars?: number;
+  /** Override the batch size used when an oversized single-pass diff is split. */
+  batchDiffChars?: number;
+  /**
+   * Deadline for ONE structured LLM call (repair re-prompts included). Passed to
+   * the provider as `timeoutMs` and also enforced by the engine, for providers
+   * that ignore it. Unset → no deadline.
+   */
+  callTimeoutMs?: number;
   /**
    * OpenRouter session id — forwarded on every LLM call so all chunks of this
    * review group into one session in the OpenRouter dashboard.
@@ -112,6 +137,54 @@ export interface ReviewOutcome {
   raw: string;
 }
 
+/**
+ * Group the diff's files, in order, into batches of at most `maxChars` raw diff
+ * text. A single file larger than the budget becomes its own batch, because a
+ * file is never split.
+ */
+export function batchDiff(diff: UnifiedDiff, maxChars: number): { label: string; diffText: string }[] {
+  const batches: { paths: string[]; text: string[]; size: number }[] = [];
+  for (const f of diff.files) {
+    const slice = sliceDiff(diff, f.path);
+    const last = batches[batches.length - 1];
+    if (last && last.size + slice.length <= maxChars) {
+      last.paths.push(f.path);
+      last.text.push(slice);
+      last.size += slice.length + 1;
+    } else {
+      batches.push({ paths: [f.path], text: [slice], size: slice.length });
+    }
+  }
+  return batches.map((b, i) => ({
+    label:
+      b.paths.length === 1
+        ? b.paths[0]!
+        : `batch ${i + 1}/${batches.length} (${b.paths.length} files)`,
+    diffText: b.text.join('\n'),
+  }));
+}
+
+/** Race `p` against a timer; the timer's error carries no usage (the provider's would). */
+function withDeadline<T>(p: Promise<T>, ms: number, schemaName: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new LlmCallError(timeoutMessage(schemaName, ms), 'timeout', {
+            tokensIn: 0,
+            tokensOut: 0,
+            costUsd: null,
+            raw: '',
+            attempts: 0,
+          }),
+        ),
+      ms + ENGINE_DEADLINE_GRACE_MS,
+    );
+  });
+  return Promise.race([p, deadline]).finally(() => clearTimeout(timer));
+}
+
 function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: number): ReviewMode {
   if (strategy === 'single-pass') return 'single-pass';
   if (strategy === 'map-reduce') return diff.files.length > 1 ? 'map-reduce' : 'single-pass';
@@ -123,7 +196,7 @@ function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: numb
 export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutcome> {
   const threshold = input.mapThresholdLines ?? DEFAULT_MAP_THRESHOLD_LINES;
   const maxRetries = input.maxRetries ?? DEFAULT_REVIEW_MAX_RETRIES;
-  const mode = selectMode(input.strategy ?? 'auto', input.diff, threshold);
+  let mode = selectMode(input.strategy ?? 'auto', input.diff, threshold);
   const emit = (kind: RunEventKind, msg: string, data?: unknown) =>
     input.onEvent?.({ kind, msg, data });
 
@@ -141,16 +214,26 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
   let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
 
-  const chunks =
-    mode === 'map-reduce'
+  // A single-pass diff too big for one call is batched instead: one huge prompt
+  // is what made reasoning models stall for minutes and break the schema.
+  const maxSinglePass = input.maxSinglePassDiffChars ?? DEFAULT_MAX_SINGLE_PASS_DIFF_CHARS;
+  const oversized =
+    mode === 'single-pass' && input.diff.files.length > 1 && input.diff.raw.length > maxSinglePass;
+  if (oversized) mode = 'map-reduce';
+
+  const chunks = oversized
+    ? batchDiff(input.diff, input.batchDiffChars ?? DEFAULT_BATCH_DIFF_CHARS)
+    : mode === 'map-reduce'
       ? input.diff.files.map((f) => ({ label: f.path, diffText: sliceDiff(input.diff, f.path) }))
       : [{ label: 'all files', diffText: input.diff.raw }];
 
   emit(
     'info',
-    mode === 'map-reduce'
-      ? `Large diff → map-reduce over ${input.diff.files.length} files`
-      : `Reviewing ${input.diff.files.length} changed file(s) in one pass`,
+    oversized
+      ? `Diff too large for one pass (${Math.round(input.diff.raw.length / 1000)}k chars > ${Math.round(maxSinglePass / 1000)}k) → map-reduce in ${chunks.length} batch(es)`
+      : mode === 'map-reduce'
+        ? `Large diff → map-reduce over ${input.diff.files.length} files`
+        : `Reviewing ${input.diff.files.length} changed file(s) in one pass`,
   );
 
   const partials: Review[] = [];
@@ -171,14 +254,30 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     );
     const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
     if (mode === 'single-pass') assembly = a.assembly;
-    const res = await input.llm.completeStructured<Review>({
+    const call = input.llm.completeStructured<Review>({
       model: input.model,
       schema: ReviewSchema,
       schemaName: 'Review',
       messages: a.messages,
       maxRetries,
+      ...(input.callTimeoutMs ? { timeoutMs: input.callTimeoutMs } : {}),
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     });
+    let res: Awaited<typeof call>;
+    try {
+      res = input.callTimeoutMs ? await withDeadline(call, input.callTimeoutMs, 'Review') : await call;
+    } catch (err) {
+      // Keep what was already spent: earlier chunks + this call's own usage.
+      const spent = err instanceof LlmCallError ? err.usage : null;
+      const failedRaw = spent?.raw ? [spent.raw] : [];
+      throw new ReviewFailedError(err, {
+        tokensIn: tokensIn + (spent?.tokensIn ?? 0),
+        tokensOut: tokensOut + (spent?.tokensOut ?? 0),
+        costUsd: costUsd == null || (spent && spent.costUsd == null) ? null : costUsd + (spent?.costUsd ?? 0),
+        raw: [...raws, ...failedRaw].join('\n---\n'),
+        attempts: spent?.attempts ?? 0,
+      });
+    }
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;

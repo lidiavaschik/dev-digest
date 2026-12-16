@@ -7,7 +7,8 @@ import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
-import type { Review } from '@devdigest/shared';
+import type { LLMProvider, Review } from '@devdigest/shared';
+import { LlmCallError } from '@devdigest/reviewer-core';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -215,6 +216,46 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     expect(trace.stats.cost_usd).toBe(run!.costUsd);
     const runs = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/runs` })).json();
     expect(runs.find((r: { run_id: string }) => r.run_id === runId).cost_usd).toBe(run!.costUsd);
+
+    await app.close();
+  });
+
+  it('a failed review keeps the tokens, cost and raw output it already spent', async () => {
+    // The provider runs 3 attempts, never matches the schema, and reports what
+    // they cost — the run used to persist tokens 0 / raw '' for this.
+    const failing = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE }) as LLMProvider;
+    failing.completeStructured = async () => {
+      throw new LlmCallError('OpenRouter structured output failed schema validation for Review', 'schema', {
+        tokensIn: 300,
+        tokensOut: 120,
+        costUsd: 0.042,
+        raw: '{"verdict": "approve",',
+        attempts: 3,
+      });
+    };
+    const app = await buildApp({
+      config: config(),
+      db: pg.handle.db,
+      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: failing } },
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'Failing', provider: 'openai', model: 'gpt-4.1', system_prompt: 'x' },
+      })
+    ).json();
+    const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
+    const runId = res.json().runs[0].run_id;
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+
+    const [run] = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+    expect(run).toMatchObject({ status: 'failed', tokensIn: 300, tokensOut: 120, costUsd: 0.042 });
+    expect(run!.error).toMatch(/schema validation/);
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    expect(trace.raw_output).toBe('{"verdict": "approve",');
+    expect(trace.stats).toMatchObject({ tokens_in: 300, tokens_out: 120, cost_usd: 0.042 });
 
     await app.close();
   });

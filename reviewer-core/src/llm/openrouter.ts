@@ -8,6 +8,7 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { toJsonSchema, parseWithRepair } from './structured.js';
+import { LlmCallError, timeoutMessage } from './errors.js';
 
 /**
  * The single OpenAI-compatible structured provider, owned by the engine because
@@ -56,6 +57,14 @@ export class OpenRouterProvider implements LLMProvider {
     });
   }
 
+  /**
+   * `req.timeoutMs` is ONE deadline for the whole call, repair re-prompts
+   * included. It aborts the in-flight HTTP request, so a hung reasoning model
+   * stops billing instead of running on in the background. Without it, the SDK
+   * timeout plus its retries, times our own repair loop, let a single review run
+   * for 44 minutes. Any failure after a reply arrived throws LlmCallError,
+   * carrying the usage spent so far.
+   */
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const jsonSchema = toJsonSchema(req.schema, req.schemaName);
     const maxRetries = req.maxRetries ?? 2;
@@ -64,55 +73,82 @@ export class OpenRouterProvider implements LLMProvider {
     let tokensOut = 0;
     let costFromApi: number | null = null;
     let lastRaw = '';
+    let attempts = 0;
+    const usage = () => ({
+      tokensIn,
+      tokensOut,
+      costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
+      raw: lastRaw,
+      attempts,
+    });
 
-    for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await this.client.chat.completions.create({
-        model: req.model,
-        messages,
-        temperature: req.temperature ?? 0,
-        ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-        },
-        // OpenRouter session grouping — extra body field (spread is exempt from
-        // excess-property checks). Only sent when talking to OpenRouter.
-        ...(this.id === 'openrouter' && req.sessionId ? { session_id: req.sessionId } : {}),
-        // OpenRouter usage accounting — ask it to return the REAL generation
-        // cost (USD) in `usage.cost`, instead of estimating from a price book.
-        ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
-      });
+    const controller = req.timeoutMs ? new AbortController() : undefined;
+    const timer = controller ? setTimeout(() => controller.abort(), req.timeoutMs) : undefined;
+    try {
+      for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        attempts = attempt;
+        const res = await this.client.chat.completions.create(
+          {
+            model: req.model,
+            messages,
+            temperature: req.temperature ?? 0,
+            ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+            response_format: {
+              type: 'json_schema',
+              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
+            },
+            // OpenRouter session grouping — extra body field (spread is exempt from
+            // excess-property checks). Only sent when talking to OpenRouter.
+            ...(this.id === 'openrouter' && req.sessionId ? { session_id: req.sessionId } : {}),
+            // OpenRouter usage accounting — ask it to return the REAL generation
+            // cost (USD) in `usage.cost`, instead of estimating from a price book.
+            ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
+          },
+          controller ? { signal: controller.signal } : undefined,
+        );
 
-      // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
-      // error / moderation / free-tier limit in the body) — surface it.
-      const choice = res.choices?.[0];
-      if (!choice) {
-        const errMsg = (res as unknown as { error?: { message?: string } }).error?.message;
-        throw new Error(`OpenRouter returned no choices for ${req.schemaName}${errMsg ? `: ${errMsg}` : ''}`);
+        // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
+        // error / moderation / free-tier limit in the body) — surface it.
+        const choice = res.choices?.[0];
+        if (!choice) {
+          const errMsg = (res as unknown as { error?: { message?: string } }).error?.message;
+          throw new Error(`OpenRouter returned no choices for ${req.schemaName}${errMsg ? `: ${errMsg}` : ''}`);
+        }
+        lastRaw = choice.message?.content ?? '';
+        tokensIn += res.usage?.prompt_tokens ?? 0;
+        tokensOut += res.usage?.completion_tokens ?? 0;
+        // `usage.cost` is an OpenRouter extension (USD), absent from the OpenAI SDK type.
+        const apiCost = (res.usage as { cost?: number } | null | undefined)?.cost;
+        if (typeof apiCost === 'number') costFromApi = (costFromApi ?? 0) + apiCost;
+
+        const parsed = parseWithRepair(req.schema, lastRaw);
+        if (parsed.ok) {
+          return {
+            data: parsed.data,
+            model: req.model,
+            tokensIn,
+            tokensOut,
+            costUsd: usage().costUsd,
+            raw: lastRaw,
+            attempts: attempt,
+          };
+        }
+        messages.push({ role: 'assistant', content: lastRaw });
+        messages.push({ role: 'user', content: parsed.repromptMessage });
       }
-      lastRaw = choice.message?.content ?? '';
-      tokensIn += res.usage?.prompt_tokens ?? 0;
-      tokensOut += res.usage?.completion_tokens ?? 0;
-      // `usage.cost` is an OpenRouter extension (USD), absent from the OpenAI SDK type.
-      const apiCost = (res.usage as { cost?: number } | null | undefined)?.cost;
-      if (typeof apiCost === 'number') costFromApi = (costFromApi ?? 0) + apiCost;
-
-      const parsed = parseWithRepair(req.schema, lastRaw);
-      if (parsed.ok) {
-        return {
-          data: parsed.data,
-          model: req.model,
-          tokensIn,
-          tokensOut,
-          costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
-          raw: lastRaw,
-          attempts: attempt,
-        };
+    } catch (err) {
+      if (controller?.signal.aborted) {
+        throw new LlmCallError(timeoutMessage(req.schemaName, req.timeoutMs!), 'timeout', usage());
       }
-      messages.push({ role: 'assistant', content: lastRaw });
-      messages.push({ role: 'user', content: parsed.repromptMessage });
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    throw new Error(`OpenRouter structured output failed schema validation for ${req.schemaName}`);
+    throw new LlmCallError(
+      `OpenRouter structured output failed schema validation for ${req.schemaName} after ${attempts} attempt(s)`,
+      'schema',
+      usage(),
+    );
   }
 
   /**

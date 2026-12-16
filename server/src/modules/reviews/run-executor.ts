@@ -1,11 +1,11 @@
 import type { Container } from '../../platform/container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import { reviewPullRequest, countBlockers, ReviewFailedError, type LlmUsage } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
-import { REVIEW_STRATEGY } from './constants.js';
+import { REVIEW_CALL_TIMEOUT_MS, REVIEW_STRATEGY } from './constants.js';
 import { renderSkillBlocks, skillsLogLine, taskLine, type PromptSkill } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 
@@ -202,6 +202,7 @@ export class ReviewRunExecutor {
         // Per-agent review strategy (configured in the Agent editor); falls back
         // to the studio default. single-pass = whole diff in one call.
         strategy: agent.strategy ?? REVIEW_STRATEGY,
+        callTimeoutMs: REVIEW_CALL_TIMEOUT_MS,
         // T1.3 — pass the callers digest only when we built one. assemblePrompt
         // omits the section when this is empty/undefined.
         ...(callersDigest ? { callers: callersDigest } : {}),
@@ -311,21 +312,29 @@ export class ReviewRunExecutor {
       const cancelled = err instanceof RunCancelledError;
       const status = cancelled ? 'cancelled' : 'failed';
       const msg = cancelled ? 'Cancelled by user' : (err as Error).message;
+      // A failed review still spent tokens: keep them (and the last raw output)
+      // so the run shows what it cost and what the model actually returned.
+      const usage = err instanceof ReviewFailedError ? err.usage : undefined;
+      if (usage && usage.attempts > 0) {
+        runLog.info(
+          `Spent before failing: ${usage.tokensIn} in / ${usage.tokensOut} out tokens over ${usage.attempts} attempt(s)`,
+        );
+      }
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
         .completeAgentRun(runId, {
           status,
           durationMs: Date.now() - start,
-          tokensIn: 0,
-          tokensOut: 0,
-          costUsd: null,
+          tokensIn: usage?.tokensIn ?? 0,
+          tokensOut: usage?.tokensOut ?? 0,
+          costUsd: usage?.costUsd ?? null,
           findingsCount: 0,
           grounding: '0/0 passed',
           error: msg,
         })
         .catch(() => undefined);
       await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
+        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start, usage))
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
@@ -446,6 +455,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     grounding: string,
     durationMs = 0,
+    usage?: LlmUsage,
   ): RunTrace {
     return {
       config: {
@@ -456,7 +466,14 @@ export class ReviewRunExecutor {
         pr: pull.number,
         source: 'local',
       },
-      stats: { duration_ms: durationMs, tokens_in: 0, tokens_out: 0, cost_usd: null, findings: 0, grounding },
+      stats: {
+        duration_ms: durationMs,
+        tokens_in: usage?.tokensIn ?? 0,
+        tokens_out: usage?.tokensOut ?? 0,
+        cost_usd: usage?.costUsd ?? null,
+        findings: 0,
+        grounding,
+      },
       prompt_assembly: {
         system: agent.systemPrompt,
         skills: null,
@@ -466,7 +483,7 @@ export class ReviewRunExecutor {
         user: '',
       },
       tool_calls: [],
-      raw_output: '',
+      raw_output: usage?.raw ?? '',
       memory_pulled: [],
       specs_read: [],
       log: this.container.runBus.buffer(runId).map((e) => ({ t: e.t, kind: e.kind, msg: e.msg })),
