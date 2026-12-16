@@ -6,6 +6,7 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  SkillFetcher,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -25,10 +26,15 @@ import { PriceBook } from './price-book.js';
 import { ConfigError } from './errors.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
+import { PullsRepo } from '../modules/pulls/repository.js';
+import { SkillsRepository } from '../modules/skills/repository.js';
+import { RepoRepository } from '../modules/repos/repository.js';
+import { ConventionsRepository } from '../modules/conventions/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { HttpsSkillFetcher } from '../adapters/skill-fetch/fetcher.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -51,6 +57,8 @@ export interface ContainerOverrides {
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
+  /** Skill import from URL — tests inject MockSkillFetcher (no network). */
+  skillFetcher?: SkillFetcher;
 }
 
 export class Container {
@@ -72,10 +80,15 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _pullsRepo?: PullsRepo;
+  private _skillsRepo?: SkillsRepository;
+  private _reposRepo?: RepoRepository;
+  private _conventionsRepo?: ConventionsRepository;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _skillFetcher?: SkillFetcher;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -100,6 +113,25 @@ export class Container {
 
   get reviewRepo(): ReviewRepository {
     return (this._reviewRepo ??= new ReviewRepository(this.db));
+  }
+
+  get pullsRepo(): PullsRepo {
+    return (this._pullsRepo ??= new PullsRepo(this.db));
+  }
+
+  /** Skills repository — also the skills module's UnitOfWork (transactions). */
+  get skillsRepo(): SkillsRepository {
+    return (this._skillsRepo ??= new SkillsRepository(this.db));
+  }
+
+  /** Repos table (workspace-scoped lookups for modules outside repos/). */
+  get reposRepo(): RepoRepository {
+    return (this._reposRepo ??= new RepoRepository(this.db));
+  }
+
+  /** Conventions Extractor candidates + scans. */
+  get conventionsRepo(): ConventionsRepository {
+    return (this._conventionsRepo ??= new ConventionsRepository(this.db));
   }
 
   get codeIndex(): CodeIndex {
@@ -131,6 +163,13 @@ export class Container {
     if (this.overrides.tokenizer) return this.overrides.tokenizer;
     this._tokenizer ??= new TiktokenTokenizer();
     return this._tokenizer;
+  }
+
+  /** SSRF-safe https fetcher for importing a skill from a URL. */
+  get skillFetcher(): SkillFetcher {
+    if (this.overrides.skillFetcher) return this.overrides.skillFetcher;
+    this._skillFetcher ??= new HttpsSkillFetcher();
+    return this._skillFetcher;
   }
 
   /**

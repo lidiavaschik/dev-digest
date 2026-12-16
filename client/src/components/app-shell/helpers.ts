@@ -1,7 +1,7 @@
 /** Pure helpers for AppShell. */
 
 import type { RepoSummary } from "@devdigest/ui";
-import type { Repo } from "../../lib/types";
+import type { Repo } from "@/lib/types";
 
 /** Map a lib `Repo` to the `RepoSummary` shape the AppFrame shell context expects. */
 export function toShellRepo(r: Repo): RepoSummary {
@@ -20,6 +20,19 @@ export function isTextInput(el: EventTarget | null): boolean {
     !!node &&
     (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable)
   );
+}
+
+/** Repo-scoped pages that survive a repo switch (same page, other repo). */
+const REPO_SCOPED_PAGES = ["conventions"] as const;
+
+/**
+ * Where to go after picking another repo: stay on a repo-scoped page if we are
+ * on one (`/repos/a/conventions` → `/repos/b/conventions`), else the PR list.
+ */
+export function repoSwitchHref(pathname: string, repoId: string): string {
+  const page = pathname.match(/^\/repos\/[^/]+\/([^/?#]+)/)?.[1];
+  const keep = REPO_SCOPED_PAGES.find((p) => p === page);
+  return `/repos/${repoId}/${keep ?? "pulls"}`;
 }
 
 /** Derive the active sidebar key from the current pathname. */

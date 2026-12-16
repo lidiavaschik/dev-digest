@@ -9,6 +9,8 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [fastify-best-practices](fastify-best-practices/SKILL.md) | Backend | Fastify routes, plugins, JSON-schema validation, error handling |
 | [drizzle-orm-patterns](drizzle-orm-patterns/SKILL.md) | Backend | Drizzle schema, queries, relations, transactions, migrations |
 | [postgresql-table-design](postgresql-table-design/SKILL.md) | Backend | Postgres schema design, data types, indexing, constraints |
+| [onion-architecture](onion-architecture/SKILL.md) | Backend | Layer boundaries for server/ and reviewer-core: domain ← application ← infrastructure/HTTP, ports, composition root, dependency-cruiser enforcement (hand-authored, not vendored) |
+| [frontend-architecture](frontend-architecture/SKILL.md) | Frontend | Where code belongs: folder layout, component boundaries, business-logic layering, constants, naming (hand-authored, not vendored) |
 | [next-best-practices](next-best-practices/SKILL.md) | Frontend | Next.js App Router, RSC boundaries, data fetching, optimization |
 | [react-best-practices](react-best-practices/SKILL.md) | Frontend | React anti-patterns, state management, hooks rules |
 | [react-testing-library](react-testing-library/SKILL.md) | Frontend | General-purpose React Testing Library guide with Vitest |
@@ -16,6 +18,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
+| [pr-self-review](pr-self-review/SKILL.md) | Shared | Pre-PR gate: routes the local diff to the skills above (UI → frontend, server → backend), runs typecheck/depcruise/tests, blocks push/PR on any CRITICAL (hand-authored, not vendored) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Learnings loop: read per-package INSIGHTS.md before work, record verified lessons after (hand-authored, not vendored) |
 
 ## What Are Skills?

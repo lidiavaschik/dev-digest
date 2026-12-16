@@ -2,7 +2,7 @@
 Lessons learned while working in this package (by humans or agents).
 Maintained via the engineering-insights skill (.claude/skills/engineering-insights) — read it
 before work, add only verified non-obvious lessons after. Newest first within a section.
-Keep each entry ≤5 lines. Agents only append; changing, moving to CLAUDE.md or deleting existing entries needs the user's OK.
+Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or deleting existing entries needs the user's OK.
 
 <!-- Entry format:
 ### YYYY-MM-DD — short title
@@ -20,7 +20,7 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to CLAUDE.md or
 <!-- Failed approaches / anti-patterns, with the reason -->
 
 ## Codebase Patterns
-<!-- Non-obvious conventions or decisions with rationale, not already in CLAUDE.md -->
+<!-- Non-obvious conventions or decisions with rationale, not already in AGENTS.md -->
 
 ### 2026-09-22 — a popover inside the PR-list table must be portalled to <body>
 - What: `s.tableCard` sets `overflow: "hidden"` for its rounded corners, so any panel rendered inside a row is clipped at the table edge; the kit `Dropdown` hits the same wall (it is `position: absolute` and click-triggered).
@@ -30,6 +30,19 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to CLAUDE.md or
 
 ## Tool & Library Notes
 <!-- Quirks of dependencies and tools -->
+
+### 2026-12-09 — pnpm 12: overrides and build approvals live ONLY in pnpm-workspace.yaml
+- What: `pnpm vitest` / `./scripts/dev.sh` ran an implicit install, failed with ERR_PNPM_IGNORED_BUILDS (esbuild) and rewrote pnpm-lock.yaml without its `overrides:` block (postcss, katex).
+- Why: pnpm 12 ignores package.json `pnpm.overrides` (lockfile drift → install on every run), and an `allowBuilds:` value of "set this to true or false" (pnpm's own placeholder) counts as not approved.
+- Rule: keep `overrides` and boolean `allowBuilds` in pnpm-workspace.yaml (client AND server); `pnpm install --frozen-lockfile` passing = config matches the lockfile.
+- Evidence: client/pnpm-workspace.yaml · server/pnpm-workspace.yaml · `pnpm install --frozen-lockfile` OK after the fix
+- Also in: server/INSIGHTS.md
+
+### 2026-09-30 — `pnpm build` while `pnpm dev` runs breaks the dev server and tsc
+- What: running `pnpm build` (e.g. from a parallel agent) with the dev server up made `/agents` answer 500 until dev recompiled, and `tsc` briefly reported "'/skills' does not satisfy AppRoutes" from stale `.next/types`.
+- Why: both write the same `.next/` dir; build overwrites the dev server's chunks and generated route types.
+- Rule: NEVER run `pnpm build` against a live `pnpm dev`; if you did, re-request the page / re-run tsc before chasing the error.
+- Evidence: `curl localhost:3000/agents` 500 → 200 after recompilation · .next/types/validator.ts
 
 ### 2026-09-22 — "close on scroll" closes a popover when you scroll the popover
 - What: `window.addEventListener("scroll", close, true)` fired for the hover card's OWN scrollable body, so scrolling the findings list shut it mid-read.
