@@ -20,6 +20,12 @@ Keep each entry ≤5 lines. Agents only append; changing, moving to AGENTS.md or
 <!-- Failed approaches / anti-patterns, with the reason -->
 
 ## Codebase Patterns
+
+### 2026-12-09 — Tailwind preflight un-styles markdown: every block element needs an explicit renderer
+- What: the skill preview showed `### Severity` as plain text, lists without bullets, and a fenced code block as unwrapped inline pills that overflowed the drawer.
+- Why: `@import "tailwindcss"` (vendor/ui/styles.css) resets h1–h6, ul/ol list-style and <pre>, and `Markdown` only overrode p/strong/code/a. react-markdown v9 calls `code` for BOTH inline and block code.
+- Rule: style block elements in the `Markdown` primitive itself, not per page. Tell block code from inline code by context (pre → InPre provider), not by a `language-*` class: plain ``` fences have no class.
+- Evidence: src/vendor/ui/primitives/Markdown.tsx · Markdown.test.tsx "Markdown block elements"
 <!-- Non-obvious conventions or decisions with rationale, not already in AGENTS.md -->
 
 ### 2026-09-22 — a popover inside the PR-list table must be portalled to <body>

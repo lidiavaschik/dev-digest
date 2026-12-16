@@ -10,6 +10,7 @@ export const s = {
     borderRadius: 10,
     border: "1px solid var(--border)",
     background: "var(--bg-elevated)",
+    minWidth: 0,
   } satisfies CSSProperties,
   footer: { display: "flex", justifyContent: "flex-end", gap: 10, width: "100%" } satisfies CSSProperties,
 } as const;

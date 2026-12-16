@@ -16,8 +16,25 @@ export function safeUrlTransform(url: string): string {
   return !hasScheme || SAFE_PROTOCOLS.test(cleaned) ? cleaned : "";
 }
 
+/** True inside a fenced/indented code block, so `code` renders plain, not as an inline pill. */
+const InPre = React.createContext(false);
+
+const heading = (fontSize: string): React.CSSProperties => ({
+  fontSize,
+  fontWeight: 650,
+  color: "var(--text-primary)",
+  margin: "16px 0 8px",
+  lineHeight: 1.3,
+});
+const list: React.CSSProperties = { margin: "0 0 10px", paddingLeft: 22 };
+
 /**
  * Markdown renderer (replaces prototype mdLite). Inline + GFM.
+ *
+ * Tailwind's preflight resets headings, lists and <pre> to plain text, so every
+ * block element markdown can produce is styled here — otherwise `### Severity`
+ * reads as a sentence, bullets vanish, and a code block becomes a row of
+ * unwrapped inline pills that overflow their container.
  *
  * Renders UNTRUSTED text — LLM rationale (which can be steered by prompt
  * injection in a PR diff), PR comments, repository docs. S4
@@ -29,7 +46,7 @@ export function safeUrlTransform(url: string): string {
 export function Markdown({ children }: { children?: string | null }) {
   if (!children) return null;
   return (
-    <div className="dd-md" style={{ fontSize: "inherit", lineHeight: 1.55 }}>
+    <div className="dd-md" style={{ fontSize: "inherit", lineHeight: 1.55, minWidth: 0, overflowWrap: "anywhere" }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={safeUrlTransform}
@@ -43,20 +60,54 @@ export function Markdown({ children }: { children?: string | null }) {
           strong: ({ children }) => (
             <strong style={{ fontWeight: 650, color: "var(--text-primary)" }}>{children}</strong>
           ),
-          code: ({ children }) => (
-            <code
-              className="mono"
+          h1: ({ children }) => <h1 style={heading("1.35em")}>{children}</h1>,
+          h2: ({ children }) => <h2 style={heading("1.2em")}>{children}</h2>,
+          h3: ({ children }) => <h3 style={heading("1.08em")}>{children}</h3>,
+          h4: ({ children }) => <h4 style={heading("1em")}>{children}</h4>,
+          h5: ({ children }) => <h5 style={heading("1em")}>{children}</h5>,
+          h6: ({ children }) => <h6 style={heading("1em")}>{children}</h6>,
+          ul: ({ children }) => <ul style={{ ...list, listStyle: "disc" }}>{children}</ul>,
+          ol: ({ children, start }) => (
+            <ol start={start} style={{ ...list, listStyle: "decimal" }}>
+              {children}
+            </ol>
+          ),
+          li: ({ children }) => <li style={{ margin: "2px 0" }}>{children}</li>,
+          blockquote: ({ children }) => (
+            <blockquote
               style={{
-                fontSize: "0.92em",
-                padding: "1px 6px",
-                borderRadius: 4,
-                background: "var(--bg-hover)",
-                color: "var(--accent-text)",
+                margin: "0 0 10px",
+                padding: "2px 12px",
+                borderLeft: "3px solid var(--border-strong)",
+                color: "var(--text-secondary)",
               }}
             >
               {children}
-            </code>
+            </blockquote>
           ),
+          hr: () => <hr style={{ border: 0, borderTop: "1px solid var(--border)", margin: "14px 0" }} />,
+          pre: ({ children }) => (
+            <InPre.Provider value={true}>
+              <pre
+                className="mono"
+                style={{
+                  margin: "0 0 10px",
+                  padding: "10px 12px",
+                  borderRadius: 6,
+                  background: "var(--bg-hover)",
+                  fontSize: "0.88em",
+                  lineHeight: 1.5,
+                  overflowX: "auto",
+                  whiteSpace: "pre",
+                  overflowWrap: "normal",
+                  maxWidth: "100%",
+                }}
+              >
+                {children}
+              </pre>
+            </InPre.Provider>
+          ),
+          code: ({ children }) => <Code>{children}</Code>,
           a: ({ children, href }) => (
             <a
               href={href || undefined}
@@ -72,5 +123,24 @@ export function Markdown({ children }: { children?: string | null }) {
         {children}
       </ReactMarkdown>
     </div>
+  );
+}
+
+function Code({ children }: { children?: React.ReactNode }) {
+  const block = React.useContext(InPre);
+  if (block) return <code className="mono">{children}</code>;
+  return (
+    <code
+      className="mono"
+      style={{
+        fontSize: "0.92em",
+        padding: "1px 6px",
+        borderRadius: 4,
+        background: "var(--bg-hover)",
+        color: "var(--accent-text)",
+      }}
+    >
+      {children}
+    </code>
   );
 }

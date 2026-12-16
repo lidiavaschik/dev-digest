@@ -45,3 +45,20 @@ describe("safeUrlTransform", () => {
     expect(safeUrlTransform(input)).toBe(expected);
   });
 });
+
+/** Tailwind preflight strips block styling — the renderer must restore it. */
+describe("Markdown block elements", () => {
+  const md = "### Severity\n\n- one\n- two\n\n```ts\nconst x = 1; // a very long line\n```\n\nuse `inline` here";
+
+  it("renders headings, bulleted lists and a scrollable code block", () => {
+    const { container } = render(<Markdown>{md}</Markdown>);
+    expect(screen.getByRole("heading", { level: 3, name: "Severity" })).toBeInTheDocument();
+    expect(container.querySelector("ul")).toHaveStyle({ listStyle: "disc" });
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    const pre = container.querySelector("pre")!;
+    expect(pre).toHaveStyle({ overflowX: "auto" });
+    // code inside the block is plain; only inline code gets the pill
+    expect(pre.querySelector("code")!.getAttribute("style")).toBeNull();
+    expect(screen.getByText("inline").getAttribute("style")).toContain("padding");
+  });
+});
